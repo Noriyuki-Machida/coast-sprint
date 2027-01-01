@@ -155,7 +155,7 @@ function help(){
  state='help'
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
  <p>初回はレベル6。同じレベルで通算2勝すると1段階昇格。基準タイムより3%以上遅い敗戦が2回続くと1段階下がります。上限は10です。走行中は固定です。</p><p>5台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>赤い「減速」表示を目安にカーブの手前でブレーキをかけましょう。</p>
- <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>初期設定のパッドは左スティックで操舵、RTで加速、LTで減速、Aでブースト、STARTで一時停止。タイトルの🎮で変更できます。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
+ <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>初期設定のパッドは左スティックで操舵、RTで加速、LTで減速、Aでブースト、STARTで一時停止。タイトルの🎮で変更できます。</li><li>右上のマップをタップ、または M で一時停止して全体図を拡大。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
  <p>壁をこすったらハンドルを戻し、浅く切って離れましょう。接触すると両車が押し合います。接触後も操作できます。</p>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
@@ -435,4 +435,25 @@ Promise.all(art).then(()=>{
 }).catch(()=>{
  $('start').querySelector('span').textContent='画像を再読込'
  $('start').onclick=()=>location.reload()
+})
+function expandMap(){
+ if(state!=='run'||count>3)return
+ pause()
+ const d=Math.floor(mod(race.s,race.length))
+ dialog('<div class="tag">'+tracks[race.course].name+'　／　'+sectionAt(race)+'</div>'+
+  '<p>'+d+' m ／ '+Math.round(race.length)+' m　・　'+race.lap+' 周目</p>'+
+  '<canvas id="detail" width="700" height="700" style="width:min(100%,49dvh);display:block;margin:auto"></canvas>'+
+  '<p><strong>▲ 自車</strong>　<span style="color:#ff8787">● CP</span>　<span style="color:#35e6ff">━ この先</span>　🏁 計測線</p>',[['レースに戻る',resume]])
+ const c=$('detail').getContext('2d')
+ c.scale(700/110,700/110)
+ plotMap(c,race,true)
+}
+screenCanvas.addEventListener('click',e=>{
+ const b=mapBox
+ if(b&&e.clientX>=b.x&&e.clientX<=b.x+b.w&&e.clientY>=b.y&&e.clientY<=b.y+b.h)expandMap()
+})
+addEventListener('keydown',e=>{
+ if(e.code!=='KeyM'||e.repeat||e.ctrlKey||e.altKey||e.metaKey)return
+ if(state==='pause'&&$('detail'))resume()
+ else expandMap()
 })

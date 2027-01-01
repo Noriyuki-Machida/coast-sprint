@@ -84,7 +84,7 @@ const path=Array.from({length:N},(_,i)=>{
  }
  for(let i=2*N-1;i>=0;i--){
   const p=at(i)
-  p.pace=Math.min(p.pace,Math.sqrt(at(i+1).pace**2+2*7.2*step))
+  p.pace=Math.min(p.pace,Math.sqrt(at(i+1).pace**2+2*6.25*step))
  }
  const xs=path.map(p=>p.x),zs=path.map(p=>p.z)
  const x0=Math.min(...xs),z0=Math.min(...zs),w=Math.max(...xs)-x0,h=Math.max(...zs)-z0
