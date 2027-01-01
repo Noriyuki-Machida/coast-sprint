@@ -93,6 +93,12 @@ const path=Array.from({length:N},(_,i)=>{
   p.mx=55+(p.x-x0-w/2)*scale
   p.my=55+(p.z-z0-h/2)*scale
  }
- return {length,step,path,point:s=>at(Math.floor(s/step))}
+ // Continuous sampling prevents one-metre camera jumps, including across the finish line.
+ function sample(s){
+  const i=Math.floor(s/step),t=s/step-i,a=at(i),b=at(i+1)
+  return {x:mix(a.x,b.x,t),z:mix(a.z,b.z,t),y:mix(a.y,b.y,t),
+   h:a.h+angle(b.h-a.h)*t,bend:mix(a.bend,b.bend,t),mx:mix(a.mx,b.mx,t),my:mix(a.my,b.my,t)}
+ }
+ return {length,step,path,sample,point:s=>at(Math.floor(s/step))}
 }
 const routes=tracks.map(buildPath)

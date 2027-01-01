@@ -264,16 +264,17 @@ class Race {
   const outward=q(this.s).curvature*v*v
   // Assistance and lateral damping must also fit inside the tyre budget.
   const requested=this.steer*14*frontBite*v*v/(v*v+65)
-  // Centre the chassis on its current line when grip allows it.
+  // Recover on straights without automatically following a hairpin.
+  const curve=clamp((Math.abs(q(this.s).curvature)-.002)/.016,0,1)
   const neutral=1-clamp(Math.abs(this.steer)*4,0,1)
   const damping=1.85+Math.max(0,18-v)*.32
-  const demand=requested+outward*mix(.64+.29*lift,1,neutral)-damping*this.side
+  const demand=requested+outward*mix(.64+.29*lift,.31+.31*(1-neutral),curve)-damping*this.side
   const lateral=clamp(demand,-budget,budget)
   const drift=clamp((Math.abs(this.side)-1)/4,0,1)
   this.slip=drift*clamp((Math.max(Math.abs(outward),Math.abs(demand))-budget*.78)/4,0,1)
-  if(lift)this.side*=Math.exp(-dt*lift*(this.side*outward<0?5.8:1.9))
+  if(lift)this.side*=Math.exp(-dt*lift*(this.side*outward<0?5.8-4.8*curve:1.9))
   const gripLeft=clamp((budget*1.2-Math.abs(outward))/(budget*.2),0,1)
-  const settle=neutral*gripLeft
+  const settle=neutral*gripLeft*(1-curve)
   this.side*=Math.exp(-dt*settle*7)
   const maxSide=Math.min(this.v*.48,11.2)
   this.side=clamp(this.side+(lateral-outward)*dt,-maxSide,maxSide)

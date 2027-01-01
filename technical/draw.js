@@ -201,7 +201,7 @@ function background(r,horizon){
  grad.addColorStop(1,'#025f91')
  rect(0,seaLine,W,H,grad)
 }
-// Integrate the visible road in camera space, independent of the simulation tick.
+// Rotate the same centreline used by the course map into the chase camera.
 function drawRace(r,count){
  const q=r.route.point
  const pitch=r.pitch*.19
@@ -210,7 +210,7 @@ function drawRace(r,count){
  const eye=7.25-fast*2.45
  const focus=Math.min(H*1.045,W*.89)*(eye/7.25)*(1-.08*fast-.055*r.glow)
  const cameraX=r.x*(vertical?.81:.705)+r.roll*1.3
- const here=q(r.s)
+ const here=r.route.sample(r.s)
  ctx.save()
  if(r.flash>0){
   const zoom=1+r.flash*.14
@@ -219,40 +219,47 @@ function drawRace(r,count){
   ctx.scale(zoom,zoom)
  }
  background(r,horizon)
- const row=[],stride=3,first=Math.floor(r.s/stride)*stride-3
- let last=0,slope=0,offset=0
+ const sin=Math.sin(here.h),cos=Math.cos(here.h)
+ const stride=3,first=Math.floor(r.s/stride)*stride-3
+ function frameAt(s){
+  const p=r.route.sample(s),dx=p.x-here.x,dz=p.z-here.z
+  const theta=angle(p.h-here.h)
+  return {s,d:s-r.s,bend:p.bend,theta,cs:Math.cos(theta),sn:Math.sin(theta),
+   right:dx*cos+dz*sin-cameraX,depth:eye+dx*sin-dz*cos,
+   height:(base-horizon)*eye-(p.y-here.y)*H*.22}
+ }
+ function edge(frame,x){
+  const depth=frame.depth-frame.sn*x
+  const inv=1/Math.max(1,depth),u=focus*inv
+  return {x:W/2+(frame.right+frame.cs*x)*u,y:horizon+frame.height*inv,u,depth}
+ }
+ const row=[],obj=[]
  for(let n=0;n<94;n++){
-  const s=first+n*stride,d=s-r.s,k=q(s)
-  if(d>0){
-   const bend=clamp(k.curvature*90,-3.3,3.3)
-   const delta=d-last
-   offset+=slope*delta+bend*.0054*delta*delta
-   slope=clamp(slope+bend*.0108*delta,-.97,.97)
-   last=d
-  }
-  const u=focus/Math.max(1.3,d+eye)
-  const curveY=horizon+((base-horizon)*eye-(k.y-here.y)*H*.22)/Math.max(1.3,d+eye)
-  const y=Math.round(curveY*pixelRatio)/pixelRatio
-  row.push({s,d,u,y,x:W/2+(offset-cameraX)*u,bend:k.bend})
+  const f=frameAt(first+n*stride)
+  if(n>3 && f.depth<1)break
+  row.push(Object.assign(f,edge(f,0)))
  }
- const project=d=>{
-  const f=clamp((r.s+d-first)/stride,0,row.length-1.01),j=Math.floor(f)
-  const a=row[j],b=row[j+1],u=focus/(d+eye)
-  const t=(f-j)*(b.d+eye)/(d+eye)
-  return {x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),u}
- }
- const obj=[]
- const add=(d,paint)=>{if(d>-2.3&&d<262)obj.push({d,paint})}
+ const end=row.at(-1).d
+ const project=(d,x=0)=>edge(frameAt(r.s+d),x)
+ const add=(d,paint)=>{if(d>-2.3&&d<end&&d<262)obj.push({d,paint})}
+ // Ground is independent of the ribbon so the infield stays visible through a U-turn.
+ const ground=ctx.createLinearGradient(0,horizon-3,0,H)
+ ground.addColorStop(0,['#77a957','#93bd5c','#e4af52','#5a9554'][r.course])
+ ground.addColorStop(1,['#578f43','#668f3d','#b17b3f','#2c6739'][r.course])
+ rect(0,horizon-3,W,H,ground)
  const railCols=['#eaf7ff','#91a4b6','#455373']
  const sideColors=[['#7ea536','#90b638'],['#509a48','#72aa43'],['#d79c35','#c98236'],['#3f784c','#436d52']][r.course]
  for(let n=row.length-2;n>=0;n--){
   const a=row[n],b=row[n+1],i=Math.round(a.s/stride)
-  const band=(l,h,col,alt=0)=>{
-   poly(ctx,col,a.x+a.u*l,a.y-a.u*alt,a.x+a.u*h,a.y-a.u*alt,b.x+b.u*h,b.y-b.u*alt,b.x+b.u*l,b.y-b.u*alt)
+  const band=(l,h,col)=>{
+   const al=edge(a,l),ah=edge(a,h),bl=edge(b,l),bh=edge(b,h)
+   poly(ctx,col,al.x,al.y,ah.x,ah.y,bh.x,bh.y,bl.x,bl.y)
+   if(h-l>1){ctx.closePath();ctx.strokeStyle=col;ctx.lineWidth=.75;ctx.stroke()}
   }
   const bridge=!r.course&&mod(a.s,r.length)>525&&mod(a.s,r.length)<780
   const t=mod(Math.floor(i/2),2)
-  band(r.course?-220:-11,bridge?11:220,bridge?'#9aabba':sideColors[r.course?mod(Math.floor(i/7),2):t])
+  if(bridge)band(-10,10,'#9aabba')
+  if(!r.course&&!bridge)band(-11,-8,'#36bcca')
   band(-7.42,7.42,t?'#8994a2':'#909da9')
   band(-6.42,6.42,t?'#475368':'#4a566c')
   for(const sign of [-1,1]){
@@ -262,20 +269,23 @@ function drawRace(r,count){
    band(sign*3.63,sign*3.75,'#29394c3d')
    if(i%3===0)band(sign*6.6,sign*7.28,'#ffffff89')
    if(i%4===0)band(sign*1.98,sign*2.09,'#e2ebf3')
-   if(i%2===0)rect(a.x+sign*7.52*a.u,a.y-a.u*.84,a.u*.14,a.u*.84,'#374866')
+   const ra=edge(a,sign*railX),rb=edge(b,sign*railX)
+   if(i%2===0)rect(ra.x,ra.y-ra.u*.84,ra.u*.14,ra.u*.84,'#374866')
    for(let m=0;m<3;m++){
-    const height=.96-m*.165,ax=a.x+sign*railX*a.u,bx=b.x+sign*railX*b.u
-    poly(ctx,bridge?['#ff8660','#d93423','#8b2322'][m]:railCols[m],ax,a.y-a.u*height,bx,b.y-b.u*height,bx,b.y-b.u*(height-.18)+.5,ax,a.y-a.u*(height-.18)+.5)
+    const h=.96-m*.165
+    poly(ctx,bridge?['#ff8660','#d93423','#8b2322'][m]:railCols[m],ra.x,ra.y-ra.u*h,rb.x,rb.y-rb.u*h,rb.x,rb.y-rb.u*(h-.18)+.5,ra.x,ra.y-ra.u*(h-.18)+.5)
    }
    if(a.d<0 || a.d>230)continue
-   const x=a.x+sign*a.u*(10.4+(i%3)*.6),y=a.y,u=a.u
+   const side=edge(a,sign*10.4)
+   if(side.depth<1)continue
+   const {x,y,u}=side
    if(bridge)continue
    const lapS=mod(a.s,r.length)
    if(r.course===1 && (lapS<106 || lapS>1970)){
     // Pit garages and a stepped grandstand on opposite sides of the straight.
     const face=(l,h,color)=>{
-     const ax=a.x+sign*a.u*9.6,bx=b.x+sign*b.u*9.6
-     poly(ctx,color,ax,a.y-l*a.u,bx,b.y-l*b.u,bx,b.y-h*b.u,ax,a.y-h*a.u)
+     const ax=x,bx=edge(b,sign*10.4).x
+     poly(ctx,color,ax,y-l*u,bx,b.y-l*b.u,bx,b.y-h*b.u,ax,y-h*u)
     }
     if(sign>0){
      face(0,6.2,'#f6f4e9');face(.1,3.2,i%4?'#263f54':'#bac8d1')
@@ -284,7 +294,7 @@ function drawRace(r,count){
      face(0,1.5,'#8b99a5')
      for(let j=0;j<8;j++)face(1.5+j*.39,1.9+j*.39,(j+i)%3?'#23659e':'#9bc4e1')
      face(6.5,6.95,'#e4edf2')
-     if(i%4===0)rect(a.x-9.6*u,y-6.5*u,.14*u,6.5*u,'#5c7081')
+     if(i%4===0)rect(x,y-6.5*u,.14*u,6.5*u,'#5c7081')
     }
     continue
    }
@@ -293,54 +303,61 @@ function drawRace(r,count){
    if(i%11===(sign>0?2:7))add(a.d,()=>{
     const h=u*(8.2+Math.sin(i)*1.25)
     if(r.course){
-     const tx=a.x+sign*11*u
+     const tx=x
      ctx.drawImage(trees[r.course],tx-h*.375,y-h,h*.75,h)
-    }else ctx.drawImage(palm,a.x+sign*8.48*u-.35*h,y-h,h*.7,h)
+    }else ctx.drawImage(palm,x-.35*h,y-h,h*.7,h)
    })
    if(Math.abs(a.bend)>.58&&Math.sign(a.bend)===-sign&&i%5===0){
     add(a.d,()=>{
-     const xx=a.x+sign*u*7.2
+     const xx=ra.x,y=ra.y,u=ra.u
      rect(xx-.08*u,y-u*1.9,u*.16,u*1.9,'#283b50')
      rect(xx-u*.85,y-u*2.85,1.7*u,1.68*u,'#101a32')
      const k=-sign*u
      poly(ctx,'#ffda14',xx-k*.6,y-u*2.72,xx+k*.04,y-u*2.72,xx+k*.67,y-u*2,xx+k*.04,y-u*1.29,xx-k*.6,y-u*1.29,xx+k*.06,y-u*2)
     })
-   }else if(i%23===(sign>0?3:14))add(a.d,()=>board(a.x+sign*8.62*u,y,u,sign>0?'SPRINT':'COAST',sign>0?'#e43c2a':'#1255ac'))
+   }else if(i%23===(sign>0?3:14))add(a.d,()=>board(x,y,u,sign>0?'SPRINT':'COAST',sign>0?'#e43c2a':'#1255ac'))
   }
   if(bridge&&i%20===0)add(a.d,()=>gate(a,true))
  }
  for(let lap=1;lap<=laps;lap++){
   const d=r.length*lap-r.s
-  if(d>265||d< -4)continue
+  if(d>Math.min(end,265)||d< -4)continue
   for(let j=0;j<3;j++){
-   const a=project(d+j*.56),b=project(d+(j+1)*.56)
-   for(let k=-10;k<10;k++)
-    poly(ctx,(k+j)%2?'white':'#101825',a.x+a.u*k*.599,a.y,a.x+a.u*(k+1)*.599,a.y,b.x+b.u*(k+1)*.599,b.y,b.x+b.u*k*.599,b.y)
+   const a=frameAt(r.s+d+j*.56),b=frameAt(r.s+d+(j+1)*.56)
+   for(let k=-10;k<10;k++){
+    const l=k*.599,h=l+.599,al=edge(a,l),ah=edge(a,h),bl=edge(b,l),bh=edge(b,h)
+    poly(ctx,(k+j)%2?'white':'#101825',al.x,al.y,ah.x,ah.y,bh.x,bh.y,bl.x,bl.y)
+   if(h-l>1){ctx.closePath();ctx.strokeStyle=col;ctx.lineWidth=.75;ctx.stroke()}
+   }
   }
   add(d,()=>gate(project(d),false))
  }
  for(const pad of r.pads){
   const d=pad.s-r.s
-  if(pad.used||d>220||d< -3)continue
-  const a=project(d-1),b=project(d+6),l=pad.x-1.55,h=pad.x+1.55
-  poly(ctx,'#00c7ff',a.x+l*a.u,a.y,a.x+h*a.u,a.y,b.x+h*b.u,b.y,b.x+l*b.u,b.y)
-  for(let j=0;j<3;j++){
-   const p=project(d+j*2),e=project(d+j*2+1.7)
-   const x=p.x+p.u*pad.x
-   poly(ctx,'#e3ffff',x-p.u*1.33,p.y,e.x+pad.x*e.u,e.y,x+p.u*1.33,p.y,x+p.u*.72,p.y,x,p.y-(p.y-e.y)*.52,x-p.u*.72,p.y)
+  if(pad.used||d>Math.min(end,220)||d< -3)continue
+  const patch=(color,...xy)=>{
+   const coords=[]
+   for(let i=0;i<xy.length;i+=2){
+    const p=project(d+xy[i],pad.x+xy[i+1])
+    coords.push(p.x,p.y)
+   }
+   poly(ctx,color,...coords)
   }
+  patch('#00c7ff',-1,-1.55,6,-1.55,6,1.55,-1,1.55)
+  for(let j=0;j<6;j+=2)patch('#e3ffff',j,-1.33,j+1.7,0,j,1.33,j,.72,j+.92,0,j,-.72)
  }
  for(const rival of r.rivals){
   const d=rival.s-r.s+(r.field && rival.time ? Math.max(0,r.time-rival.time)*rival.v : 0)
   add(d,()=>{
-   const p=project(d)
-   const yaw=rival.yaw+(r.field?0:q(rival.s).bend*5+rival.side*1.7)+(rival.x-r.x)*-21/(d+eye)
+   const p=project(d,rival.x)
+   if(p.depth<1)return
+   const yaw=rival.yaw+frameAt(r.s+d).theta*57.3+(rival.x-r.x)*-21/(d+eye)
    ctx.globalAlpha=clamp((d+2)/2,0,1)
    if(rival.power)for(const side of [-1,1])
-    ellipse(ctx,p.x+p.u*(rival.x+side*.56),p.y,p.u*.22,p.u*.09,'#5ff7ffcc')
-   sprite(rival.id,yaw,p.x+p.u*rival.x,p.y,p.u,rival.brake)
+    ellipse(ctx,p.x+p.u*side*.56,p.y,p.u*.22,p.u*.09,'#5ff7ffcc')
+   sprite(rival.id,yaw,p.x,p.y,p.u,rival.brake)
    if(rival.scrape>0 && rival.v>10 && d<65){
-    const edge=p.x+p.u*(rival.x+rival.railSide*.88)
+    const edge=p.x+p.u*rival.railSide*.88
     ctx.fillStyle='#ffda66'
     for(let n=0;n<7;n++){
      const t=mod(r.time*5+n*.37,1)
@@ -511,8 +528,8 @@ function drawHud(r,count){
  ctx.restore()
 }
 const sections=[
- [[0,'ホーム直線'],[226,'防波堤ヘアピン'],[424,'海岸の左カーブ'],[532,'赤い橋'],[770,'高速右カーブ'],[1060,'Ｓ字入口'],[1190,'Ｓ字出口'],[1400,'左ヘアピン'],[1580,'最終コーナー'],[1850,'ホーム直線']],
- [[0,'ホーム直線'],[106,'第1コーナー'],[292,'Ｓ字'],[505,'第1ヘアピン'],[695,'ダンロップ'],[830,'80R'],[1070,'第2ヘアピン'],[1250,'バック直線'],[1650,'最終コーナー'],[1950,'ホーム直線']],
+ [[0,'ホーム直線'],[226,'防波堤ヘアピン'],[424,'海岸の左カーブ'],[532,'赤い橋'],[770,'高速右カーブ'],[1060,'Ｓ字入口'],[1190,'Ｓ字出口'],[1400,'左カーブ'],[1580,'最終コーナー'],[1850,'ホーム直線']],
+ [[0,'ホーム直線'],[106,'第1コーナー'],[292,'Ｓ字'],[521,'第1ヘアピン'],[639,'短い直線'],[695,'ダンロップ'],[830,'80R'],[1096,'第2ヘアピン'],[1244,'バック直線'],[1650,'最終コーナー'],[1950,'ホーム直線']],
  [[0,'ホーム直線'],[41,'連続左カーブ'],[183,'右への切り返し'],[273,'右ヘアピン'],[381,'中間直線'],[455,'奥の右カーブ'],[638,'バック直線'],[815,'最終複合'],[947,'最終左カーブ']],
  [[0,'ホーム直線'],[57,'第1コーナー'],[128,'連続左カーブ'],[275,'Ｓ字'],[408,'右ヘアピン'],[560,'左への切り返し'],[655,'奥のヘアピン'],[770,'高速区間'],[925,'最終コーナー'],[1103,'ホーム直線']]
 ]
@@ -521,7 +538,7 @@ function sectionAt(r){
  return sections[r.course].findLast(item=>item[0]<=mod(r.s,r.length))[1]
 }
 function plotMap(c,r,large){
- const point=r.route.point,me=point(r.s)
+ const point=r.route.sample,me=point(r.s)
  c.save()
  c.lineCap=c.lineJoin='round'
  const path=(start,len,step,color,width)=>{
