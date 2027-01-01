@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#052451">
+<title>COAST SPRINT | コーストスプリント</title>
+<meta name="description" content="クラシックカーで海岸線を駆け抜けよう。2台のマシンと4コースで楽しむ、7台のスプリントレース。">
+<link rel="icon" href="assets/flag.svg">
+<link rel="preload" as="image" href="assets/cover.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+<symbol id="question" viewBox="0 0 24 24"><path d="M7.5 8a4.5 4.5 0 1 1 7.1 3.6Q12 13 12 15M12 19v.2" stroke-width="2.8"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" stroke-width="3"/></symbol>
+<symbol id="pauseicon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+</defs></svg>
+<main>
+<canvas id="screen" aria-label="レース画面"></canvas>
+<section id="home">
+<div class="brand"><img src="assets/flag.svg" alt="">COAST GT<span>ARCADE</span></div>
+<div class="menu">
+<h1><img src="assets/logo.svg" alt="COAST SPRINT"></h1>
+<div class="choices">
+<button id="start" class="primary"><span>レーススタート</span><i></i></button>
+<div class="selects">
+<div class="picker">
+<button data-change="-1" aria-label="前のコース"><svg><use href="#chev"/></svg></button>
+<button id="pickTrack" class="selection"><svg id="route" viewBox="0 0 110 110"><path/></svg><span><small>COURSE</small><b id="track"></b></span></button>
+<button data-change="1" aria-label="次のコース"><svg><use href="#chev"/></svg></button>
+</div>
+<div class="picker">
+<button data-car="-1" aria-label="前のマシン"><svg><use href="#chev"/></svg></button>
+<button id="pickCar" class="selection"><canvas id="thumb" width="480" height="228"></canvas><span><small>MACHINE</small><b id="machine"></b></span></button>
+<button data-car="1" aria-label="次のマシン"><svg><use href="#chev"/></svg></button>
+</div>
+</div>
+</div>
+</div>
+<aside id="record"></aside>
+<footer><span>COAST SPRINT　v1.0.0</span><span class="hints"><kbd>←</kbd><kbd>→</kbd> ハンドル　 <kbd>↓</kbd> ブレーキ　 <kbd>SPACE</kbd> ブースト</span></footer>
+</section>
+<nav>
+<button id="help" aria-label="遊び方" title="遊び方"><svg><use href="#question"/></svg></button>
+<button id="sound" aria-label="サウンド" title="サウンド"><svg><use href="#speaker"/></svg></button>
+<button id="full" aria-label="全画面切替" title="全画面切替"><svg><use href="#expand"/></svg></button>
+<button id="pause" hidden aria-label="一時停止"><svg><use href="#pauseicon"/></svg></button>
+</nav>
+<div id="touch" hidden>
+<div><button data-key="ArrowLeft" aria-label="左"><svg><use href="#chev"/></svg></button><button data-key="ArrowRight" aria-label="右"><svg><use href="#chev"/></svg></button></div>
+<div><button data-key="ArrowDown">減速</button><button data-key="Space">⚡<br>BOOST</button></div>
+</div>
+<dialog id="panel"><div id="content"></div></dialog>
+</main>
+<script src="tracks.js"></script>
+<script src="race.js"></script>
+<script src="draw.js"></script>
+<script src="main.js"></script>
+</body></html>

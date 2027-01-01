@@ -1,0 +1,227 @@
+'use strict'
+const get=key=>{try{return localStorage.getItem('coast-sprint.1.'+key)}catch{return null}}
+const put=(key,value)=>{try{localStorage.setItem('coast-sprint.1.'+key,value)}catch{}}
+let course=clamp(Number(get('track'))|0,0,3), model=Number(get('model'))===1?1:0
+let sound=get('sound')!=='off', audio,engine,gain,low
+let state='menu',race,count,frame=0,previous=0,carry=0,ready=false
+const keys=new Set(),pointers=new Map()
+const held=code=>keys.has(code)||[...pointers.values()].includes(code)
+const recordKey=()=>'best.'+course+'.'+model
+const best=()=>Number(get(recordKey()))||0
+function resetInput(){
+ keys.clear();pointers.clear()
+ document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))
+}
+function startAudio(){
+ if(!sound)return
+ try{
+  if(!audio){
+   audio=new AudioContext()
+   engine=audio.createOscillator();engine.type='sawtooth'
+   low=audio.createBiquadFilter();low.type='lowpass'
+   gain=audio.createGain();gain.gain.value=0
+   engine.connect(low).connect(gain).connect(audio.destination)
+   engine.start()
+  }
+  if(audio.state!=='running')audio.resume().catch(()=>{})
+ }catch{sound=false;updateSpeaker()}
+}
+function beep(hz,duration=.1){
+ if(!audio||!sound)return
+ const now=audio.currentTime,o=audio.createOscillator(),g=audio.createGain()
+ o.frequency.value=hz
+ g.gain.setValueAtTime(.095,now)
+ g.gain.exponentialRampToValueAtTime(.001,now+duration)
+ o.connect(g).connect(audio.destination)
+ o.start();o.stop(now+duration)
+}
+function motor(){
+ if(!gain)return
+ const volume=state==='run'&&sound?(race.power?.085:race.brake?.027:.056):0
+ const v=race?.v||0,t=audio.currentTime
+ gain.gain.setTargetAtTime(volume,t,.045)
+ engine.frequency.setTargetAtTime(41+v*1.4+Math.min(13,v%14)*3+Math.sin(t*24)*1.2,t,.065)
+ low.frequency.setTargetAtTime(160+v*6+(race?.power?420:0),t,.08)
+}
+function updateSpeaker(){
+ $('sound').querySelector('use').setAttribute('href',sound?'#speaker':'#silent')
+ $('sound').setAttribute('aria-pressed',String(sound))
+}
+function select(dc=0,dm=0){
+ course=mod(course+dc,4);model=mod(model+dm,2)
+ if(dc||dm){
+  put('track',course);put('model',model);startAudio();beep(560,.069)
+ }
+ $('track').textContent=tracks[course].name
+ $('machine').textContent=machines[model]
+ $('route').querySelector('path').setAttribute('d',routes[course].path.filter((_,i)=>i%5===0).map((p,i)=>(i?'L':'M')+p.mx.toFixed(1)+' '+p.my.toFixed(1)).join('')+'Z')
+ const c=$('thumb').getContext('2d')
+ c.clearRect(0,0,480,228)
+ if(cars[model].naturalWidth)c.drawImage(cars[model],960,732,480,228,0,0,480,228)
+ $('record').innerHTML=best()?'<strong>BEST</strong>　'+formatTime(best()):''
+}
+function ui(){
+ const home=state==='menu'||state==='help'||state==='load'
+ $('home').hidden=!home
+ $('screen').hidden=home
+ $('help').hidden=$('sound').hidden= !home
+ $('full').hidden=!home || !document.fullscreenEnabled
+ $('pause').hidden=state!=='run'
+ $('touch').hidden=state!=='run'||!controls
+ motor()
+}
+function dialog(html,buttons){
+ const content=$('content')
+ content.innerHTML=html
+ buttons.forEach(([label,fn],i)=>{
+  const b=document.createElement('button')
+  b.className=i?'sub':'primary'
+  b.textContent=label
+  b.onclick=fn
+  content.append(b)
+ })
+ if(!$('panel').open)$('panel').showModal()
+ content.querySelector('button').focus()
+}
+function menu(){
+ cancelAnimationFrame(frame)
+ resetInput()
+ $('panel').close()
+ state='menu';ui();select()
+}
+function help(){
+ state='help'
+ dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
+ <p>7台で2周。<strong>オートアクセル</strong>で加速します。<br>コーナーでは内側にハンドルを切ろう。</p>
+ <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、スペースでブースト</li><li>青いパネルを踏むと加速＆ゲージ回復。ライバルを初めて抜いたときも回復します。</li><li>スマホは画面下のボタンで操作。横向きもおすすめです。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
+ <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
+}
+function begin(){
+ startAudio()
+ if(!ready){
+  state='load'
+  $('start').querySelector('span').textContent='読み込み中…'
+  return
+ }
+ $('panel').close()
+ cancelAnimationFrame(frame)
+ resetInput();resize()
+ race=new Race(course,model)
+ state='run';count=3;carry=0
+ ui();beep(480);previous=performance.now()
+ frame=requestAnimationFrame(loop)
+}
+function pause(){
+ if(state!=='run')return
+ state='pause'
+ cancelAnimationFrame(frame);resetInput();ui()
+ dialog(`<div class="tag">PAUSE</div><h2>一時停止</h2><p>${tracks[course].name}　${machines[model]}<br>${race.rank} 位　 /　${formatTime(race.time)}</p>`,
+ [['レースに戻る',resume],['はじめから',begin],['タイトルへ',menu],['音を'+(sound?'消す':'出す'),()=>{
+  toggleSound();$('content').lastChild.textContent='音を'+(sound?'消す':'出す')
+ }]])
+}
+function resume(){
+ $('panel').close();state='run';startAudio();ui()
+ previous=performance.now()
+ frame=requestAnimationFrame(loop)
+}
+function finish(){
+ const last=best(),pb=!last||race.time<last
+ if(pb)put(recordKey(),race.time)
+ state='result';ui()
+ dialog(`<div class="tag">${pb?'NEW BEST!':'RACE RESULT'}</div>
+ <div class="place">${race.rank}<span style="font-size:.46em"> 位 / 7</span></div>
+ <div class="time">${formatTime(race.time)}</div>
+ <p>${tracks[course].name}　${machines[model]}　2周</p>
+ <p>自己ベスト　<strong>${formatTime(pb?race.time:last)}</strong></p>
+ <p>${race.rank===1?'優勝！ 次のコースにも挑戦しよう。':'優勝　'+race.rivals.filter(r=>r.time).sort((a,b)=>a.time-b.time)[0].name}</p>`,
+ [['もう一度走る',begin],['次のコース',()=>{select(1);begin()}],['タイトルへ',menu]])
+}
+function loop(now){
+ if(state!=='run')return
+ const elapsed=Math.min(.1,Math.max(0,(now-previous)/1000))
+ previous=now;carry+=elapsed
+ const dt=1/120
+ while(carry>=dt){
+  carry-=dt
+  if(race.done){
+   race.after=(race.after||0)+dt
+   if(race.after>1.1){finish();return}
+   continue
+  }
+  const prev=count
+  count-=dt
+  if(count>0){
+   if(Math.ceil(prev)!==Math.ceil(count))beep(480)
+   continue
+  }
+  if(prev>0)beep(960,.32)
+  const dir=Number(held('ArrowRight')||held('KeyD'))-Number(held('ArrowLeft')||held('KeyA'))
+  const kick=race.kick,bump=race.bump
+  race.step(dt,dir,held('ArrowDown')||held('KeyS'),held('Space'))
+  if(!kick&&race.kick)beep(860,.22)
+  if(!bump&&race.bump)beep(85,.16)
+  if(race.done){beep(1040,.4);resetInput()}
+ }
+ drawRace(race,count);motor()
+ frame=requestAnimationFrame(loop)
+}
+function toggleSound(){
+ sound=!sound;put('sound',sound?'on':'off');updateSpeaker();startAudio();beep(680)
+}
+$('sound').onclick=toggleSound
+$('help').onclick=help
+$('start').onclick=begin
+$('pause').onclick=pause
+$('full').onclick=async()=>{
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()
+ }catch{$('full').hidden=true}
+}
+$('pickTrack').onclick=()=>select(1)
+$('pickCar').onclick=()=>select(0,1)
+document.querySelectorAll('[data-change]').forEach(b=>b.onclick=()=>select(+b.dataset.change))
+document.querySelectorAll('[data-car]').forEach(b=>b.onclick=()=>select(0,+b.dataset.car))
+$('panel').oncancel=e=>{e.preventDefault();state==='pause'?resume():menu()}
+for(const b of document.querySelectorAll('[data-key]')){
+ b.onpointerdown=e=>{
+  e.preventDefault()
+  b.setPointerCapture(e.pointerId)
+  pointers.set(e.pointerId,b.dataset.key)
+  b.classList.add('down')
+ }
+ b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{
+  pointers.delete(e.pointerId)
+  if(!held(b.dataset.key))b.classList.remove('down')
+ }
+ b.oncontextmenu=e=>e.preventDefault()
+}
+addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey)return
+ if(state==='run'){
+  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Space','Enter','Escape','KeyP'].includes(e.code))e.preventDefault()
+  if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat){pause();return}
+  keys.add(e.code)
+ }else if(!e.repeat&&state==='pause'&&e.code==='KeyP')resume()
+ else if(state==='menu'&&!e.repeat){
+  if(e.code==='Enter'&&(!e.target.closest('button')||!e.target.matches(':focus-visible'))){e.preventDefault();begin()}
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight')select(e.code==='ArrowLeft'?-1:1)
+  if(e.code==='ArrowUp'||e.code==='ArrowDown')select(0,1)
+ }
+})
+addEventListener('keyup',e=>keys.delete(e.code))
+addEventListener('blur',pause)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+addEventListener('resize',()=>{
+ resize();ui()
+ if(!['menu','help','load'].includes(state))drawRace(race,count)
+})
+select();updateSpeaker();ui()
+Promise.all(art).then(()=>{
+ ready=true;select()
+ if(state==='load'){$('start').querySelector('span').textContent='レーススタート';begin()}
+}).catch(()=>{
+ $('start').querySelector('span').textContent='画像を再読込'
+ $('start').onclick=()=>location.reload()
+})
