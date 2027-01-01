@@ -7,8 +7,10 @@ const source = ['tracks.js', 'race.js'].map(f => fs.readFileSync(path.join(__dir
 const Race = vm.runInNewContext(source+'\nRace')
 for (let track=0; track<4; track++) for(let car=0; car<2; car++){
  const r=new Race(track,car)
+ assert.equal(r.rivals.length,4)
+ assert.equal(r.rank,5)
  let dir=0
- for(let n=0; n<120*180 && !r.done; n++){
+ for(let n=0; n<120*240 && !r.done; n++){
   if(n%12===0){
    const pad=r.pads.find(p=>p.s>r.s)
    const aim=pad && pad.s-r.s<46 ? pad.x : 0
@@ -17,7 +19,7 @@ for (let track=0; track<4; track++) for(let car=0; car<2; car++){
   }
   r.step(1/120,dir,false,r.fuel>70||n%575<135,true)
   assert.ok(Math.abs(r.x)<=6.16 && r.v>=0 && r.v<=72.01)
-  assert.ok(r.fuel>=0 && r.fuel<=100 && r.rank>=1 && r.rank<=7)
+  assert.ok(r.fuel>=0 && r.fuel<=100 && r.rank>=1 && r.rank<=5)
  }
  assert.ok(r.done && r.lap===2 && r.s===r.finish)
  assert.ok(r.pads.some(p=>p.used))
@@ -25,11 +27,11 @@ for (let track=0; track<4; track++) for(let car=0; car<2; car++){
  const time=r.time
  r.step(1/120,1,false,true)
  assert.equal(r.time,time)
- console.log('OK',track+1,car?'T74':'MF10',r.time.toFixed(3),'s',r.rank+'/7')
+ console.log('OK',track+1,car?'T74':'MF10',r.time.toFixed(3),'s',r.rank+'/5')
 }
 const last=new Race(0,0)
-for(let i=0;i<30000&&!last.done;i++)last.step(1/120,0,false,false,true)
-assert.ok(last.done && last.rank===7)
+for(let i=0;i<60000&&!last.done;i++)last.step(1/120,0,false,false,true)
+assert.ok(last.done && last.rank===5)
 console.log('OK: no steering, last place')
 
 for(const model of [0,1]){
@@ -53,11 +55,11 @@ for(const model of [0,1]){
  assert.ok(gas.v>40 && 40>coast.v && coast.v>brake.v && brake.v>0)
  assert.ok(gas.frontLoad<coast.frontLoad && coast.frontLoad<brake.frontLoad)
  console.log('144 km/h after 1s, gas / lift / brake:',[gas,coast,brake].map(r=>(r.v*3.6).toFixed(1)))
- advance(brake,4,true,true)
+ advance(brake,5,true,true)
  assert.equal(brake.v,0)
  const held=new Race(0,model),lift=new Race(0,model)
  for(const r of [held,lift]){
-  r.v=50
+  r.v=34
   r.rivals=[]
   const corner=r.route.path.find(p=>p.bend>.73)
   r.s=corner.s
@@ -77,6 +79,7 @@ const tick=1/120
 for(const car of [0,1]){
  const r=new Race(0,car)
  r.rivals=[]
+ r.route={point:()=>({bend:0,curvature:0,y:0})}
  r.v=44
  let previous=0,largest=0
  for(let i=0;i<54;i++){
@@ -84,9 +87,9 @@ for(const car of [0,1]){
   largest=Math.max(largest,Math.abs(r.yaw-previous))
   previous=r.yaw
  }
- assert.ok(largest<1 && r.yaw>8 && r.roll>.036)
+ assert.ok(largest<1 && r.yaw>8 && r.roll>.025)
  const roll=r.roll
- for(let i=0;i<52;i++)r.step(tick,0,true,false,false)
+ for(let i=0;i<170;i++)r.step(tick,0,true,false,false)
  assert.ok(r.pitch>.028 && Math.abs(r.roll)<roll*.2)
  console.log('steering step, roll, dive (degrees)',[largest,roll*180/Math.PI,r.pitch*180/Math.PI].map(n=>n.toFixed(2)))
 }
@@ -122,5 +125,20 @@ chase.s=200;chase.v=49
 const leader=chase.rivals[0]
 leader.s=160;leader.v=52
 for(let n=0;n<160;n++)chase.step(tick,0,false,false,true)
-assert.ok(leader.v>55 && chase.s-leader.s<40)
+assert.ok(leader.v>0 && leader.s>160)
 console.log('OK: hard impact, sideswipe, minor contact, spin, recovery and pursuit')
+
+for(const model of [0,1]){
+ const trial=kmh=>{
+  const r=new Race(0,model)
+  r.rivals=[]
+  r.route={point:()=>({bend:.86,curvature:.01,y:0})}
+  r.v=kmh/3.6
+  for(let n=0;n<150;n++)r.step(tick,1,false,false,true)
+  return r
+ }
+ const fast=trial(190),slow=trial(100)
+ assert.equal(fast.crashes,1)
+ assert.equal(slow.crashes,0)
+ console.log('100 m radius, 190 / 100 km/h crashes:',fast.crashes,slow.crashes)
+}

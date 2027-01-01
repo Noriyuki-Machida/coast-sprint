@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#052451">
 <title>COAST SPRINT | コーストスプリント</title>
-<meta name="description" content="クラシックカーで海岸線を駆け抜けよう。2台のマシンと4コースで楽しむ、7台のスプリントレース。">
+<meta name="description" content="クラシックカーで海岸線を駆け抜けよう。2台のマシンと4コースで楽しむ、5台のスプリントレース。">
 <link rel="icon" href="assets/flag.svg">
 <link rel="preload" as="image" href="assets/cover.webp">
-<link rel="stylesheet" href="style.css?v=1.2.0">
+<link rel="stylesheet" href="style.css?v=1.3.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -38,11 +38,12 @@
 <button id="pickCar" class="selection"><canvas id="thumb" width="480" height="228"></canvas><span><small>MACHINE</small><b id="machine"></b></span></button>
 <button data-car="1" aria-label="次のマシン"><svg><use href="#chev"/></svg></button>
 </div>
+<div id="colors" role="group" aria-label="車体色"><small>COLOR</small></div>
 </div>
 </div>
 </div>
 <aside id="record"></aside>
-<footer><span>COAST SPRINT　v1.2.0</span><span class="hints"><kbd>↑</kbd> アクセル　 <kbd>←</kbd><kbd>→</kbd> ハンドル　 <kbd>↓</kbd> ブレーキ　 <kbd>SPACE</kbd> ブースト</span></footer>
+<footer><span>COAST SPRINT　v1.3.0</span><span class="hints"><kbd>↑</kbd> アクセル　 <kbd>←</kbd><kbd>→</kbd> ハンドル　 <kbd>↓</kbd> ブレーキ　 <kbd>SPACE</kbd> ブースト</span></footer>
 </section>
 <nav>
 <button id="help" aria-label="遊び方" title="遊び方"><svg><use href="#question"/></svg></button>
@@ -57,9 +58,9 @@
 <dialog id="panel"><div id="content"></div></dialog>
 </main>
 <script src="tracks.js"></script>
-<script src="race.js?v=1.2.0"></script>
-<script src="assets/chassis.js?v=1.2.0"></script>
-<script src="vehicle.js?v=1.2.0"></script>
-<script src="draw.js?v=1.2.0"></script>
-<script src="main.js?v=1.2.0"></script>
+<script src="race.js?v=1.3.0"></script>
+<script src="assets/chassis.js?v=1.3.0"></script>
+<script src="vehicle.js?v=1.3.0"></script>
+<script src="draw.js?v=1.3.0"></script>
+<script src="main.js?v=1.3.0"></script>
 </body></html>

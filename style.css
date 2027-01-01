@@ -67,3 +67,16 @@ dialog::backdrop{background:#03132988;backdrop-filter:blur(6px)}
 }
 @media(max-height:520px) and (orientation:landscape){footer{display:none}.menu{top:53%;font-size:3.38vh;width:66vh}.choices{margin-top:.72em;width:79%}.picker{height:3.15em}.selects{margin-top:.85em}#content{padding:12px 18px}.brand{font-size:13px}nav button{font-size:15px}}
 @media(pointer:coarse){.hints{display:none}}
+
+#colors{border-top:1px solid #ffffff45;display:flex;align-items:center;justify-content:center;gap:.5em;height:2.35em}
+#colors small{font:800 .55em Arial;color:#8cdcff;letter-spacing:.14em;margin-right:.8em}
+#colors button{width:1.65em;height:1.65em;border-radius:50%;background:var(--paint);border:.16em solid #102749}
+#colors button[aria-pressed=true]{outline:2px solid white}
+dialog:has(.lineup){width:min(94vw,760px);touch-action:pan-y}
+.lineup{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:1em}
+.lineup div{background:#061930;border-radius:10px;overflow:hidden;padding-bottom:.65em}
+.lineup img{display:block;width:100%;margin-bottom:.5em}
+.lineup small{display:block;font:700 .68em Arial;color:#93dbff;margin-top:.4em}
+.song{color:#94dcff}
+@media(max-width:570px) and (orientation:portrait){.lineup{grid-template-columns:repeat(2,1fr)}.lineup img{height:15vh;object-fit:cover;object-position:50% 32%}}
+@media(max-height:500px){.lineup img{height:22vh;object-fit:cover;object-position:50% 32%}#content:has(.lineup){font-size:12px;padding:9px}.lineup{margin-bottom:.45em}#content:has(.lineup) .primary{margin:.45em auto 0}}

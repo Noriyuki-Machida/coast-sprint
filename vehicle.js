@@ -52,7 +52,7 @@ const vehicleView=(()=>{
   }
  }
  // The four shadows use the same unpitched centres as the tyre meshes.
- function blob(x,y,w,h,alpha){
+ function blob(ctx,x,y,w,h,alpha){
   ctx.save();ctx.translate(x,y);ctx.scale(w,h)
   const grad=ctx.createRadialGradient(0,0,0,0,0,1)
   grad.addColorStop(0,'rgba(2,6,15,'+alpha+')')
@@ -60,7 +60,8 @@ const vehicleView=(()=>{
   grad.addColorStop(1,'rgba(2,6,15,0)')
   ctx.fillStyle=grad;ctx.fillRect(-1,-1,2,2);ctx.restore()
  }
- function draw(r,x,y,scale){
+ function draw(r,x,y,scale,target){
+  const ctx=target||screenCanvas.getContext("2d")
   const mesh=models[r.model]??(models[r.model]=unpack(bodies[r.model]))
   const {xyz,material,wheels,pos:p,tri,n}=mesh
   const yaw=r.yaw*Math.PI/180,sy=Math.sin(yaw),cy=Math.cos(yaw)
@@ -107,6 +108,7 @@ const vehicleView=(()=>{
    const spot=s16*s16*s8*s2
    let R=(code>>16)&255,G=(code>>8)&255,B=code&255
    if(kind===1){
+    if(r.paint!=null){R=r.paint>>16;G=r.paint>>8&255;B=r.paint&255}
     const sky=highlight*79+spot*160+Math.max(0,ny)*28
     R=R*(shade+.11)+sky*.78;G=G*shade+sky*.97;B=B*shade+sky*1.14
    }else if(kind===3){
@@ -132,11 +134,11 @@ const vehicleView=(()=>{
   // Project a tapered shadow patch along the centreline and under each tyre.
   for(let j=-4;j<=4;j++){
    const z=j*.4,t=8.28*scale/(8-z*cy)
-   blob(x-z*sy*t,y+2.04*(t-8.28*scale/6.82),t*.96,t*.22,.5)
+   blob(ctx,x-z*sy*t,y+2.04*(t-8.28*scale/6.82),t*.96,t*.22,.5)
   }
   for(const [a,,b] of wheels){
    const t=8.28*scale/(8-b*cy-a*sy)
-   blob(x+(a*cy-b*sy)*t,y+2.04*(t-8.28*scale/6.82),.24*t,.082*t,.96)
+   blob(ctx,x+(a*cy-b*sy)*t,y+2.04*(t-8.28*scale/6.82),.24*t,.082*t,.96)
   }
   const u=scale/ppm
   ctx.drawImage(canvas,left,top,w,h,x+(left-width/2)*u,y+(top-anchor)*u,w*u,h*u)

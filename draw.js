@@ -160,8 +160,9 @@ function drawRace(r,count){
  const q=r.route.point
  const pitch=r.pitch*.19
  const horizon=H*((vertical?.383:.405)-pitch),base=H*(vertical?.756:controls?.795:.831)
- const eye=7.25+r.glow*.72
- const focus=Math.min(H*1.045,W*.89)
+ const fast=clamp(r.v/55,0,1)
+ const eye=7.25-fast*2.45
+ const focus=Math.min(H*1.045,W*.89)*(eye/7.25)*(1-.08*fast-.055*r.glow)
  const cameraX=r.x*(vertical?.81:.705)+r.roll*1.3
  const here=q(r.s)
  ctx.save()
@@ -178,12 +179,12 @@ function drawRace(r,count){
   const s=first+n*stride,d=s-r.s,k=q(s)
   if(d>0){
    const delta=d-last
-   offset+=slope*delta+k.bend*.00365*delta*delta
-   slope=clamp(slope+k.bend*.0073*delta,-.97,.97)
+   offset+=slope*delta+k.bend*.0054*delta*delta
+   slope=clamp(slope+k.bend*.0108*delta,-.97,.97)
    last=d
   }
-  const u=focus/(d+eye)
-  const curveY=horizon+((base-horizon)*eye-(k.y-here.y)*H*.27)/(d+eye)
+  const u=focus/Math.max(1.3,d+eye)
+  const curveY=horizon+((base-horizon)*eye-(k.y-here.y)*H*.22)/Math.max(1.3,d+eye)
   const y=Math.round(curveY*pixelRatio)/pixelRatio
   row.push({s,d,u,y,x:W/2+(offset-cameraX)*u,bend:k.bend})
  }
@@ -212,6 +213,7 @@ function drawRace(r,count){
    band(sign*5.88,sign*6.03,'#f8fbff')
    band(sign*5.34,sign*5.88,'#232c4229')
    band(sign*3.63,sign*3.75,'#29394c3d')
+   if(i%3===0)band(sign*6.6,sign*7.28,'#ffffff89')
    if(i%4===0)band(sign*1.98,sign*2.09,'#e2ebf3')
    if(i%2===0)rect(a.x+sign*7.52*a.u,a.y-a.u*.84,a.u*.14,a.u*.84,'#374866')
    for(let m=0;m<3;m++){
@@ -274,11 +276,12 @@ function drawRace(r,count){
  obj.sort((a,b)=>b.d-a.d)
  for(const o of obj)o.paint()
  const playerX=W/2+(r.x-cameraX)*focus/eye
- if(r.glow>.02){
+ const rush=Math.max(r.glow,.27*fast**3)
+ if(rush>.02){
   for(let i=0;i<29;i++){
-   const a=i*2.4,t=mod(r.time*1.75+i*.36,1),dx=Math.sin(a)*W,dy=Math.cos(a)*H
+   const a=i*2.4,t=mod(r.s/31+i*.36,1),dx=Math.sin(a)*W,dy=Math.cos(a)*H
    const x=W*.5+dx*(.28+t*.52),y=horizon+dy*(.28+t*.52)
-   poly(ctx,'rgba(220,252,255,'+(.48*t*r.glow)+')',x,y,x+dx*.13,y+dy*.13,x+dy*.003,y-dx*.003)
+   poly(ctx,'rgba(220,252,255,'+(.48*t*rush)+')',x,y,x+dx*.13,y+dy*.13,x+dy*.003,y-dx*.003)
   }
   for(const side of [-1,1]){
    let x=playerX+side*focus/eye*.68
@@ -343,7 +346,7 @@ function drawHud(r,count){
  ctx.shadowColor='#02204798';ctx.shadowBlur=4
  text('POS',0,14,15,'#fff','left')
  text(r.rank,0,68,61,'#ffdf28','left')
- text('/ 7',44,66,26,'#fff','left')
+ text('/ 5',44,66,26,'#fff','left')
  rect(100,2,2,63,'#ffffff80')
  text('LAP',122,14,15,'white','left')
  text(r.lap+' / 2',120,56,33,'white','left')
@@ -407,6 +410,12 @@ function drawHud(r,count){
  ctx.save()
  ctx.shadowColor='#081932bb';ctx.shadowBlur=7
  const mid=vertical?.32:.29
+ const next=r.route.point(r.s+r.v*.55)
+ if(count<0&&!r.crash&&!r.done&&r.v>next.pace+1){
+  const label='減速  '+Math.round(next.pace*3.6)+' km/h'
+  rect(W/2-95*s,H*.185-23*s,190*s,33*s,'#bc281ce6')
+  text(label,W/2,H*.185,18*s,'white','center','900')
+ }
  if(count>-.7){
   const v=count>0?Math.ceil(count):'GO!'
   text(v,W/2,H*mid,Math.min(H*.153,W*.215),'#ffe337')

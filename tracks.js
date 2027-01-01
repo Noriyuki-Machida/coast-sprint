@@ -75,6 +75,17 @@ const path=Array.from({length:N},(_,i)=>{
   const r=track.meters?19:27
   path[i].bend=clamp(angle(at(i+r).h-at(i-r).h)/(2*r*step)*86,-1.65,1.65)
  }
+ // Signed curvature (1/m) and a braking envelope propagated upstream.
+ for(let i=0;i<N;i++){
+  const r=Math.round(13/step),p=path[i]
+  p.curvature=angle(at(i+r).h-at(i-r).h)/(2*r*step)
+  p.corner=Math.min(72,Math.sqrt(9.3/Math.max(.0001,Math.abs(p.curvature))))
+  p.pace=p.corner
+ }
+ for(let i=2*N-1;i>=0;i--){
+  const p=at(i)
+  p.pace=Math.min(p.pace,Math.sqrt(at(i+1).pace**2+2*7.2*step))
+ }
  const xs=path.map(p=>p.x),zs=path.map(p=>p.z)
  const x0=Math.min(...xs),z0=Math.min(...zs),w=Math.max(...xs)-x0,h=Math.max(...zs)-z0
  const scale=98/Math.max(w,h)

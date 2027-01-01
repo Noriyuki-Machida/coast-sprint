@@ -5,6 +5,18 @@ let course=clamp(Number(get('track'))|0,0,3), model=Number(get('model'))===1?1:0
 let sound=get('sound')!=='off', audio,engine,gain,low
 let state='menu',race,count,frame=0,previous=0,carry=0,ready=false
 let frames=0,frameSeconds=0
+const paints=[0xf01012,0xffbd04,0x1465ee,0xeef2f6]
+const paintNames=['赤','黄','青','白']
+const paintIndex=()=>clamp(Number(get('paint.'+model)??model)|0,0,3)
+const music=new Audio()
+music.preload='none'
+music.src='assets/coast-boost.mp3'
+music.loop=true
+music.volume=.32
+function syncMusic(){
+ if(sound&&state==='run')music.play().catch(()=>{})
+ else music.pause()
+}
 const keys=new Set(),pointers=new Map()
 const held=code=>keys.has(code)||[...pointers.values()].includes(code)
 const recordKey=()=>'best.'+course+'.'+model
@@ -74,13 +86,16 @@ function select(dc=0,dm=0){
  $('track').textContent=tracks[course].name
  $('machine').textContent=machines[model]
  $('route').querySelector('path').setAttribute('d',routes[course].path.filter((_,i)=>i%5===0).map((p,i)=>(i?'L':'M')+p.mx.toFixed(1)+' '+p.my.toFixed(1)).join('')+'Z')
+ const paint=paintIndex()
+ $('colors').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===paint)))
  const c=$('thumb').getContext('2d')
  c.clearRect(0,0,480,228)
- if(cars[model].naturalWidth)c.drawImage(cars[model],960,732,480,228,0,0,480,228)
+ vehicleView({model,paint:paints[paint],yaw:126,roll:0,pitch:0,steer:0,s:0},240,180,108,c)
  $('record').innerHTML=best()?'<strong>BEST</strong>　'+formatTime(best()):''
 }
 function ui(){
- const home=state==='menu'||state==='help'||state==='load'
+ syncMusic()
+ const home=state==='menu'||state==='help'||state==='load'||state==='grid'
  $('home').hidden=!home
  $('screen').hidden=home
  $('help').hidden=$('sound').hidden= !home
@@ -111,12 +126,23 @@ function menu(){
 function help(){
  state='help'
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
- <p>7台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>カーブの手前で離すと減速して曲がりやすくなります。</p>
+ <p>5台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>赤い「減速」表示を目安にカーブの手前でブレーキをかけましょう。</p>
  <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホでは「加速」か「BOOST」を長押し。離すと減速します。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
  <p>高速での壁への衝突や追突、強い横当たりで<strong>スピン</strong>します。復帰直後は接触から保護されます。</p>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
 function begin(){
+ if(!ready){launch();return}
+ resetInput()
+ state='grid'
+ $('home').hidden=false
+ $('screen').hidden=true
+ const grid=drivers.map((name,i)=>`<div><img src="assets/driver${i}.webp" alt=""><b>${name}</b><small>P${i+1}　${machines[(i+1)%2]}</small></div>`).join('')
+ dialog(`<div class="tag">STARTING GRID</div><h2>${tracks[course].name}　2周</h2>
+ <div class="lineup">${grid}</div><p>あなたは5番手　<strong>${machines[model]} ・ ${paintNames[paintIndex()]}</strong></p>
+ <p class="song">♫　Coast Boost</p>`,[['レース開始',launch],['タイトルへ',menu]])
+}
+function launch(){
  startAudio()
  if(!ready){
   state='load'
@@ -128,6 +154,8 @@ function begin(){
  resetInput();resize()
  frames=0;frameSeconds=0
  race=new Race(course,model)
+ race.paint=paints[paintIndex()]
+ music.currentTime=0
  state='run';count=3;carry=0
  ui();beep(480);previous=performance.now()
  frame=requestAnimationFrame(loop)
@@ -137,7 +165,7 @@ function pause(){
  state='pause'
  cancelAnimationFrame(frame);resetInput();ui()
  dialog(`<div class="tag">PAUSE</div><h2>一時停止</h2><p>${tracks[course].name}　${machines[model]}<br>${race.rank} 位　 /　${formatTime(race.time)}</p>`,
- [['レースに戻る',resume],['はじめから',begin],['タイトルへ',menu],['音を'+(sound?'消す':'出す'),()=>{
+ [['レースに戻る',resume],['はじめから',launch],['タイトルへ',menu],['音を'+(sound?'消す':'出す'),()=>{
   toggleSound();$('content').lastChild.textContent='音を'+(sound?'消す':'出す')
  }]])
 }
@@ -151,13 +179,13 @@ function finish(){
  if(pb)put(recordKey(),race.time)
  state='result';ui()
  dialog(`<div class="tag">${pb?'NEW BEST!':'RACE RESULT'}</div>
- <div class="place">${race.rank}<span style="font-size:.46em"> 位 / 7</span></div>
+ <div class="place">${race.rank}<span style="font-size:.46em"> 位 / 5</span></div>
  <div class="time">${formatTime(race.time)}</div>
  <p>${tracks[course].name}　${machines[model]}　2周</p>
  <p>クラッシュ　${race.crashes} 回</p>
  <p>自己ベスト　<strong>${formatTime(pb?race.time:last)}</strong></p>
  <p>${race.rank===1?'優勝！ 次のコースにも挑戦しよう。':'優勝　'+race.rivals.filter(r=>r.time).sort((a,b)=>a.time-b.time)[0].name}</p>`,
- [['もう一度走る',begin],['次のコース',()=>{select(1);begin()}],['タイトルへ',menu]])
+ [['もう一度走る',launch],['次のコース',()=>{select(1);begin()}],['タイトルへ',menu]])
 }
 function loop(now){
  if(state!=='run')return
@@ -250,7 +278,14 @@ addEventListener('blur',pause)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 addEventListener('resize',()=>{
  resize();ui()
- if(!['menu','help','load'].includes(state))drawRace(race,count)
+ if(!['menu','help','load','grid'].includes(state))drawRace(race,count)
+})
+paints.forEach((rgb,i)=>{
+ const b=document.createElement('button')
+ b.style.setProperty('--paint','#'+rgb.toString(16).padStart(6,'0'))
+ b.setAttribute('aria-label',paintNames[i])
+ b.onclick=()=>{put('paint.'+model,i);select()}
+ $('colors').append(b)
 })
 select();updateSpeaker();ui()
 Promise.all(art).then(()=>{
