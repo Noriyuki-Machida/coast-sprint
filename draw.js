@@ -262,10 +262,10 @@ function drawRace(r,count){
   }
  }
  for(const rival of r.rivals){
-  const d=rival.s-r.s
+  const d=rival.s-r.s+(r.field && rival.time ? Math.max(0,r.time-rival.time)*rival.v : 0)
   add(d,()=>{
    const p=project(d)
-   const yaw=rival.yaw+(q(rival.s).bend*5+rival.side*1.7)+(rival.x-r.x)*-21/(d+eye)
+   const yaw=rival.yaw+(r.field?0:q(rival.s).bend*5+rival.side*1.7)+(rival.x-r.x)*-21/(d+eye)
    ctx.globalAlpha=clamp((d+2)/2,0,1)
    if(rival.power)for(const side of [-1,1])
     ellipse(ctx,p.x+p.u*(rival.x+side*.56),p.y,p.u*.22,p.u*.09,'#5ff7ffcc')

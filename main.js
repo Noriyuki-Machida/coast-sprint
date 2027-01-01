@@ -19,7 +19,7 @@ function syncMusic(){
 }
 const keys=new Set(),pointers=new Map()
 const held=code=>keys.has(code)||[...pointers.values()].includes(code)
-const recordKey=()=>'best.'+course+'.'+model
+const recordKey=()=>(location.pathname.endsWith('/trial.html')?'trial.best.':'best.')+course+'.'+model
 const best=()=>Number(get(recordKey()))||0
 function resetInput(){
  keys.clear();pointers.clear()
