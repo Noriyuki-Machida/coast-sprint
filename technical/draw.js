@@ -207,8 +207,8 @@ function drawRace(r,count){
  const pitch=r.pitch*.19
  const horizon=H*((vertical?.383:.405)-pitch),base=H*(vertical?.756:controls?.795:.831)
  const fast=clamp(r.v/speedLimit,0,1)
- const eye=7.25-fast*2.45
- const focus=Math.min(H*1.045,W*.89)*(eye/7.25)*(1-.08*fast-.055*r.glow)
+ const eye=6.45-fast*2.65
+ const focus=Math.min(H*1.045,W*.89)*(eye/6.45)*(1-.08*fast-.055*r.glow)
  const cameraX=r.x*(vertical?.81:.705)+r.roll*1.3
  const here=r.route.sample(r.s)
  ctx.save()
@@ -261,19 +261,23 @@ function drawRace(r,count){
   if(bridge)band(-10,10,'#9aabba')
   if(!r.course&&!bridge)band(-11,-8,'#36bcca')
   band(-7.42,7.42,t?'#8994a2':'#909da9')
-  band(-6.42,6.42,t?'#475368':'#4a566c')
+  band(-6.42,6.42,t?'#444f64':'#4b576d')
   for(const sign of [-1,1]){
    band(sign*6.03,sign*6.42,t?'#ff4438':'#fffbe7')
    band(sign*5.88,sign*6.03,'#f8fbff')
    band(sign*5.34,sign*5.88,'#232c4229')
    band(sign*3.63,sign*3.75,'#29394c3d')
    if(i%3===0)band(sign*6.6,sign*7.28,'#ffffff89')
-   if(i%4===0)band(sign*1.98,sign*2.09,'#e2ebf3')
+   if(i%3===0)band(sign*1.98,sign*2.09,'#e2ebf3')
    const ra=edge(a,sign*railX),rb=edge(b,sign*railX)
    if(i%2===0)rect(ra.x,ra.y-ra.u*.84,ra.u*.14,ra.u*.84,'#374866')
    for(let m=0;m<3;m++){
     const h=.96-m*.165
     poly(ctx,bridge?['#ff8660','#d93423','#8b2322'][m]:railCols[m],ra.x,ra.y-ra.u*h,rb.x,rb.y-rb.u*h,rb.x,rb.y-rb.u*(h-.18)+.5,ra.x,ra.y-ra.u*(h-.18)+.5)
+   }
+   if(i%3===0 && a.d<85 && ra.depth>1){
+    rect(ra.x-ra.u*.09,ra.y-ra.u*1.15,ra.u*.18,ra.u*.42,'#fff9eb')
+    rect(ra.x-ra.u*.09,ra.y-ra.u*1.08,ra.u*.18,ra.u*.15,'#fa5429')
    }
    if(a.d<0 || a.d>230)continue
    const side=edge(a,sign*10.4)

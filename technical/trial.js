@@ -246,7 +246,7 @@ class Race {
   const rolling=.24+9.81*slope
   // Lift acts as light braking. Fade the extra drag near walking speed.
   const liftBrake=(1-gas)**2*(1.35+.051*v+2.15*Math.min(1,v/12))*(gas?Math.min(1,v/9):1)
-  const drive=gas*(c.drive/c.mass*.49*(1-.42*v/c.top)+(this.power?6:0))
+  const drive=gas*(c.drive/c.mass*.33*(1-.38*v/c.top)+(this.power?(requestedBoost?2.4:1.2):0))
   const resistance=drag+rolling+liftBrake+(this.off?.005*v*v:0)
   const braking=this.pressure*Math.max(0,13.5-resistance)
   const scrub=Math.max(0,Math.abs(this.side)-5)*2.1
@@ -271,7 +271,13 @@ class Race {
   const curve=clamp((Math.abs(q(this.s).curvature)-.002)/.016,0,1)
   const neutral=1-clamp(Math.abs(this.steer)*4,0,1)
   const damping=1.85+Math.max(0,18-v)*.32
-  const demand=requested+outward*mix(.64+.29*lift,.31+.31*(1-neutral),curve)-damping*this.side
+  const assist=outward*mix(.64+.29*lift,.31+.31*(1-neutral),curve)
+  // Limit excess inward acceleration on a held key, keeping the grip limit intact.
+  const inside=requested*outward>0
+  const limit=Math.abs(outward-assist)+.95
+  const ease=inside?clamp(curve*3,0,1)*clamp((21-v)/5,0,1):0
+  const wheel=mix(requested,clamp(requested,-limit,limit),ease)
+  const demand=wheel+assist-damping*this.side
   const lateral=clamp(demand,-budget,budget)
   const drift=clamp((Math.abs(this.side)-1)/4,0,1)
   this.slip=drift*clamp((Math.max(Math.abs(outward),Math.abs(demand))-budget*.78)/4,0,1)
