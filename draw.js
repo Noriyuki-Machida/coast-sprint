@@ -217,7 +217,7 @@ function drawRace(r,count){
    if(i%4===0)band(sign*1.98,sign*2.09,'#e2ebf3')
    if(i%2===0)rect(a.x+sign*7.52*a.u,a.y-a.u*.84,a.u*.14,a.u*.84,'#374866')
    for(let m=0;m<3;m++){
-    const height=.96-m*.165,ax=a.x+sign*7.54*a.u,bx=b.x+sign*7.54*b.u
+    const height=.96-m*.165,ax=a.x+sign*railX*a.u,bx=b.x+sign*railX*b.u
     poly(ctx,bridge?['#ff8660','#d93423','#8b2322'][m]:railCols[m],ax,a.y-a.u*height,bx,b.y-b.u*height,bx,b.y-b.u*(height-.18)+.5,ax,a.y-a.u*(height-.18)+.5)
    }
    if(a.d<0 || a.d>230)continue
@@ -322,7 +322,7 @@ function debris(r,x,y,scale,front){
    const t=age-(i%9)*.018
    if(t<0||t>.55)continue
    const vx=7*Math.sin(i*24.3),vy=1.6+4.6*Math.abs(Math.cos(i*3.7))
-   const px=x+(r.impactX*.85+t*vx)*scale,py=y-(.35+vy*t-9*t*t)*scale
+   const px=x+(t*vx)*scale,py=y-(.35+vy*t-9*t*t)*scale
    if(py>y+.16*scale)continue
    ctx.globalAlpha=1-t/.55;ctx.lineWidth=scale*.025
    ctx.strokeStyle=i%3?'#ffaf39':'#fff9be'
@@ -432,6 +432,8 @@ function drawHud(r,count){
   text('復帰  ·  接触保護中',W/2,H*mid,20*s,'#aff8ff','center','900')
  }else if(!r.throttle&&r.v<.4){
   text(controls?'「加速」を長押し':'↑ / W でアクセル',W/2,H*mid,24*s,'#ffe931','center','900')
+ }else if(r.messageTime>0 && r.message==='壁に激突'){
+  text(r.message,W/2,H*mid,24*s,'#ffad55','center','900')
  }else if(r.off){
   text('コースに戻ろう',W/2,H*mid,24*s,'#ffec78','center','900')
  }else if(r.messageTime>0){

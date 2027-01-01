@@ -18,11 +18,16 @@ for (let track=0; track<4; track++) for(let car=0; car<2; car++){
    dir=Math.abs(error)>.46?Math.sign(error):0
   }
   r.step(1/120,dir,false,r.fuel>70||n%575<135,true)
-  assert.ok(Math.abs(r.x)<=6.16 && r.v>=0 && r.v<=72.01)
+  assert.ok(Math.abs(r.x)<=7.54-r.car.halfWidth+1e-6 && r.v>=0 && r.v<=72.01)
   assert.ok(r.fuel>=0 && r.fuel<=100 && r.rank>=1 && r.rank<=5)
  }
  assert.ok(r.done && r.lap===2 && r.s===r.finish)
  assert.ok(r.pads.some(p=>p.used))
+ // Also check the fuel and boost effect on a direct crossing.
+ const crossing=new Race(track,car),pad=crossing.pads[0]
+ Object.assign(crossing,{s:pad.s-.05,x:pad.x,v:25,rivals:[]})
+ crossing.step(1/120,0,false,false,true)
+ assert.ok(pad.used && crossing.kick>0 && crossing.fuel>95)
  assert.equal(r.rank,1+r.rivals.filter(a=>a.time<r.time).length)
  const time=r.time
  r.step(1/120,1,false,true)
@@ -93,15 +98,33 @@ for(const car of [0,1]){
  assert.ok(r.pitch>.028 && Math.abs(r.roll)<roll*.2)
  console.log('steering step, roll, dive (degrees)',[largest,roll*180/Math.PI,r.pitch*180/Math.PI].map(n=>n.toFixed(2)))
 }
-function atWall(v){
- const r=new Race(0,0)
- Object.assign(r,{x:6.14,v,side:6})
- r.step(tick,1,false,false,true)
- return r
+for(const model of [0,1])for(const sign of [-1,1]){
+ const atWall=(v,normal,yaw=0)=>{
+  const r=new Race(0,model)
+  r.rivals=[]
+  r.route={point:()=>({bend:0,curvature:0,y:0})}
+  Object.assign(r,{x:sign*(7.54-r.car.halfWidth),v,side:sign*normal,yaw:sign*yaw})
+  r.step(tick,0,false,false,true)
+  return r
+ }
+ const graze=atWall(49,1.2),bump=atWall(49,5),hard=atWall(49,11)
+ assert.ok(graze.v>48 && graze.v>bump.v && bump.v>hard.v)
+ assert.ok(graze.side*sign<0 && Math.abs(graze.side)<.11)
+ assert.ok(!graze.crashes && !bump.crashes && hard.crashes===1)
+ assert.ok(!hard.crash && hard.throttle && !hard.shield)
+ assert.ok(atWall(40,6,12).wallTurn*sign<0 && atWall(40,6,-12).wallTurn*sign>0)
+ assert.ok(!atWall(14,6).crashes)
+ for(let i=0;i<90;i++)hard.step(tick,-sign,true,false)
+ assert.ok(hard.brake && Math.abs(hard.x)<5.6 && hard.v<33 && hard.crashes===1)
+ for(let i=0;i<240;i++)graze.step(tick,sign,false,false,true)
+ assert.ok(!graze.crashes && graze.v<43 && graze.v>20)
 }
-assert.equal(atWall(14).crashes,0)
-const hit=atWall(48)
-assert.ok(hit.crashes===1 && hit.crash>1 && hit.v<17 && !hit.power)
+console.log('OK: both rails, glancing blow, sustained rub, front/rear, hard hit and immediate controls')
+const hit=new Race(0,0)
+hit.v=48
+hit.rivals=[{...hit.rivals[0],s:4,v:30,x:0}]
+hit.step(tick,0,false,false,true)
+assert.ok(hit.crashes===1 && hit.crash>1 && hit.v<20 && !hit.power)
 for(let n=0;n<56;n++)hit.step(tick,1,false,true,true)
 assert.ok(Math.abs(hit.yaw)>120 && !hit.throttle && !hit.power)
 for(let n=0;n<100;n++)hit.step(tick,0,false,false,true)

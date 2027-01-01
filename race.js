@@ -5,12 +5,13 @@ const drivers = ['黒崎 隼人','一ノ瀬 葵','九条 沙耶','桜井 美咲'
 const lanes=[-2.7,2.6,-.6,3.6]
 const spinDuration=1.22
 const laps = 2
+const railX=7.54
 // Coast GT chassis data in SI units. Force limits and steering assist are
 // tuned for short runs with digital controls on a road-relative course.
 const chassis=[
- {mass:1120, wheelbase:2.330, cg:.390, front:.518, drag:.38, brake:16400,
+ {halfLength:2.065,halfWidth:.806,mass:1120, wheelbase:2.330, cg:.390, front:.518, drag:.38, brake:16400,
   drive:11900,top:55,grip:10.3,rack:.094},
- {mass:710, wheelbase:2.337, cg:.355, front:.450, drag:.34, brake:10400,
+ {halfLength:2,halfWidth:.819,mass:710, wheelbase:2.337, cg:.355, front:.450, drag:.34, brake:10400,
   drive:8470,top:53.5,grip:10.8,rack:.077}
 ]
 const formatTime = t => {
@@ -32,6 +33,7 @@ class Race {
   this.car=chassis[model]
   this.frontLoad=this.car.front
   this.side=this.slip=0
+  this.scrape=this.wallTurn=this.wallDelay=0
   this.yaw=0
   this.ax=0
   this.roll=this.pitch=this.rollRate=this.pitchRate=0
@@ -56,7 +58,7 @@ class Race {
   this.message=message
   this.messageTime=seconds
  }
- impact(sign,wall){
+ impact(sign){
   if(this.shield>0)return
   this.crashes++
   this.crash=spinDuration
@@ -65,13 +67,45 @@ class Race {
   this.flash=.32
   this.spin=sign
   this.spinYaw=this.yaw
-  this.impactX=wall?-sign:0
-  this.v*=wall?.31:.38
-  this.side=sign*(wall?4.8:2.7)
+  this.scrape=this.wallTurn=0
+  this.v*=.38
+  this.side=sign*2.7
   this.kick=this.glow=this.messageTime=0
   this.power=this.throttle=false
   this.rollRate=-sign*1.04
   this.pitchRate=.84
+ }
+ // Road-relative projection of the Coast GT hull onto the rail normal.
+ // Only the normal component rebounds. Friction acts along the rail.
+ barrier(dt){
+  if(Math.abs(this.x)<railX-2.3)return
+  const sign=Math.sign(this.x),angle=this.yaw*Math.PI/180
+  const extent=this.car.halfWidth*Math.abs(Math.cos(angle))+this.car.halfLength*Math.abs(Math.sin(angle))
+  const limit=railX-extent
+  if(Math.abs(this.x)<=limit)return
+  this.x=sign*limit
+  const normal=this.side*sign
+  if(normal<=0)return
+  const along=Math.sqrt(Math.max(0,this.v*this.v-normal*normal))
+  const hard=normal>8.5 && this.v>25 && !this.shield
+  // The lateral speed cap is 11.2 m/s. Reserve large losses for a full slide.
+  const slide=Math.max(0,(normal-5)/6.2)
+  const loss=normal*(.18+.055*normal)+along*(.17*dt+.54*slide*slide)
+  this.side=-sign*normal*.08
+  this.v=Math.hypot(Math.max(0,along-loss),this.side)
+  this.scrape=Math.max(this.scrape,Math.min(1,.24+normal*.09))
+  if(normal<.5||this.wallDelay>0)return
+  this.wallDelay=.32
+  this.flash=Math.max(this.flash,Math.min(.23,normal*.02))
+  this.rollRate+=sign*normal*.05
+  // Front and rear corner strikes rotate the chassis in opposite directions.
+  const end=sign*angle<-.04?-1:1
+  this.wallTurn=-sign*end*normal*normal*1.95
+  if(hard){
+   this.crashes++
+   this.kick=this.glow=0
+   this.tell('壁に激突',.65)
+  }
  }
  suspension(dt,lateral){
   const rollTarget=clamp(lateral/this.car.grip,-1,1)*(this.model?.058:.071)
@@ -115,7 +149,8 @@ class Race {
   if(this.done)return
   const q=this.route.point, bend=q(this.s).bend
   this.time+=dt
-  for(const k of ['bump','kick','flash','messageTime','shield'])this[k]=Math.max(0,this[k]-dt)
+  for(const k of ['bump','kick','flash','messageTime','shield','wallDelay'])this[k]=Math.max(0,this[k]-dt)
+  this.scrape=Math.max(0,this.scrape-3*dt)
   const c=this.car, v=this.v
   if(this.crash>0){
    this.crash=Math.max(0,this.crash-dt)
@@ -145,9 +180,10 @@ class Race {
    const rolling=.24+9.81*slope
    const engineBrake=this.throttle?0:1.24+.049*v
    const drive=this.throttle && v<=cap ? c.drive/c.mass*.49*(1-.46*v/c.top)+(this.power?6:0) : 0
-   const resistance=drag+rolling+engineBrake+(this.off?.009*v*v:0)
+   const resistance=drag+rolling+engineBrake+(this.off?.005*v*v:0)
    const braking=brake?Math.max(0,11.6-resistance-(v>cap?5.4:0)):0
-   const ax=drive-braking-resistance-(v>cap?5.4:0)
+   const scrub=Math.max(0,Math.abs(this.side)-5)*2.1
+   const ax=drive-scrub-braking-resistance-(v>cap?5.4:0)
    this.v=clamp(v+ax*dt,0,Math.max(v,cap))
    this.ax=(this.v-v)/dt
    // Positive acceleration unloads the front. Suspension settles over ~0.2 s.
@@ -173,17 +209,11 @@ class Race {
    this.x+=this.side*dt
    const heading=Math.atan2(this.side,Math.max(v,9))*180/Math.PI
    const turnIn=this.steer*frontBite*10*Math.min(1,v/18)
-   this.yaw=mix(this.yaw,clamp(heading+turnIn,-28,28),1-Math.exp(-dt*9))
+   this.wallTurn*=Math.exp(-dt*5)
+   const aiming=clamp(heading+turnIn,-28,28)
+   this.yaw=mix(this.yaw,aiming,1-Math.exp(-dt*9))+this.wallTurn*dt
    this.suspension(dt,lateral)
-   if(Math.abs(this.x)>6.15){
-    this.x=Math.sign(this.x)*6.15
-    if(!this.shield && this.v>25 && (Math.abs(this.side)>3.35 || this.v>42)){
-     this.impact(-Math.sign(this.x),true)
-    }else{
-     this.side=-this.side*.15
-     if(!this.bump){this.v*=.8;this.bump=.6;this.flash=.16}
-    }
-   }
+   this.barrier(dt)
   }
   const old=this.s
   const forward=Math.sqrt(Math.max(0,this.v*this.v-this.side*this.side))
@@ -206,7 +236,7 @@ class Race {
     const rearEnd=gap>2.9 && this.v-r.v>10 && Math.abs(this.x-r.x)<1.42
     const sideHit=gap>-.75 && gap<3 && -this.side*side>5.4 && (r.side-this.side)*side>7
     if(this.v>27 && (rearEnd||sideHit)){
-     this.impact(side,false)
+     this.impact(side)
      r.v*=.93
      continue
     }

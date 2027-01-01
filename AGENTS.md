@@ -1,4 +1,4 @@
-# COAST SPRINT v1.4.0
+# COAST SPRINT v1.5.0
 
 - GitHub Pages 用の軽量レースゲーム。ルートの index.html から起動。ビルド不要。
 - index.html と style.css が画面、main.js が入力・音・保存・状態遷移、tracks.js が4コース、race.js が120Hzの走行計算、draw.js がCanvas描画。assets に WebP と SVG を収録。
