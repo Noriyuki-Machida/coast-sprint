@@ -22,3 +22,10 @@ for(let course=0;course<4;course++)for(let model=0;model<2;model++){
  assert.ok(race.done&&race.rivals.every(r=>r.s>race.length*1.7))
  console.log(course,model,race.rank,race.time.toFixed(2))
 }
+
+const wall=new Race(0,0)
+for(const car of wall.field){
+ Object.assign(car,{x:6.8,v:40,side:10})
+ car.barrier(1/120)
+ assert.ok(car.railSide===1 && car.crashes===1 && car.v<40 && car.side<0)
+}

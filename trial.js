@@ -137,6 +137,7 @@ class Race {
   this.x=sign*limit
   const normal=this.side*sign
   if(normal<=0)return
+  this.railSide=sign
   const along=Math.sqrt(Math.max(0,this.v*this.v-normal*normal))
   const hard=normal>8.5 && this.v>25
   // The lateral speed cap is 11.2 m/s. Reserve large losses for a full slide.
@@ -169,21 +170,42 @@ class Race {
  // Each driver samples the road and traffic at 20 Hz. Only controls are written.
  decide(field){
   const i=this.id-1,q=this.route.point
-  const look=[.24,.38,.49,.18][i]
+  // Estimate braking distance with a repeatable, driver-specific variation.
+  const phase=this.s/63+i*2.3
+  const look=[.24,.43,.57,.16][i]+Math.sin(phase)*[.08,.13,.06,.24][i]
   const road=q(this.s+this.v*look)
-  let target=road.pace*[.971,.969,.96,.986][i]
-  let line=lanes[i]*.42+clamp(road.curvature*110,-2,2)
+  let target=road.pace*[.982,.966,.94,.987][i]
+  let line=lanes[i]*.35+clamp(road.curvature*115,-2,2)
   const pad=this.pads.find(p=>!p.used && p.s>this.s)
-  if(pad && pad.s-this.s<50 && road.pace>35)line=pad.x
-  let nearest=30
+  let front=null,nearest=36,beside=false
   for(const other of field){
    if(other===this||other.s>=this.finish)continue
-   const gap=other.s-this.s,dx=this.x-other.x
-   if(gap< -4 || gap>nearest || Math.abs(dx)>3.1)continue
-   nearest=gap
-   const side=Math.abs(other.x)>2.3?-Math.sign(other.x):dx>=0?1:-1
-   line=other.x+side*2.9
-   if(gap>2 && gap<10 && Math.abs(dx)<1.8)target=Math.min(target,other.v+gap-7)
+   const gap=other.s-this.s
+   if(Math.abs(gap)<6)beside=true
+   if(gap>0 && gap<nearest){front=other;nearest=gap}
+  }
+  if(!beside && nearest>25 && pad && pad.s-this.s<48 && road.pace>34 && this.fuel<62)line=pad.x
+  if(front){
+   const dx=this.x-front.x
+   const closing=this.v-front.v
+   const room=10+this.v*.24
+   const blocked=nearest>5 && field.some(car=>car!==this && car!==front &&
+    Math.abs(car.s-front.s)<8 && car.s>this.s && car.s<this.finish)
+   const pass=!blocked && (closing>1.6 || (front.v<target-4 && nearest<13))
+   if(blocked && nearest<room+10)target=Math.min(target,front.v+(nearest-room)*.55)
+   if(!beside && nearest<room+6 && !pass)
+    target=Math.min(target,front.v+(nearest-room)*.6)
+   if(pass && nearest<26 && Math.abs(dx)<2.6){
+    const side=Math.abs(front.x)>2?-Math.sign(front.x):dx>=0?1:-1
+    line=front.x+side*2.8
+    if(nearest<8 && Math.abs(dx)<1.9)target=Math.min(target,front.v+nearest-7)
+   }
+  }
+  for(const other of field){
+   if(other===this || Math.abs(other.s-this.s)>6)continue
+   const dx=this.x-other.x
+   if(dx>=0)line=Math.max(line,other.x+2.3)
+   else line=Math.min(line,other.x-2.3)
   }
   const turn=road.curvature*this.v*this.v
   const err=clamp(line,-4.3,4.3)-this.x

@@ -270,6 +270,15 @@ function drawRace(r,count){
    if(rival.power)for(const side of [-1,1])
     ellipse(ctx,p.x+p.u*(rival.x+side*.56),p.y,p.u*.22,p.u*.09,'#5ff7ffcc')
    sprite(rival.id,yaw,p.x+p.u*rival.x,p.y,p.u,rival.brake)
+   if(rival.scrape>0 && rival.v>10 && d<65){
+    const edge=p.x+p.u*(rival.x+rival.railSide*.88)
+    ctx.fillStyle='#ffda66'
+    for(let n=0;n<7;n++){
+     const t=mod(r.time*5+n*.37,1)
+     rect(edge-rival.railSide*t*p.u*.42,p.y-p.u*(.12+.42*Math.sin(t*3+n*.26)),
+       Math.max(1,p.u*.085),Math.max(1,p.u*.035),'#ffda66')
+    }
+   }
    ctx.globalAlpha=1
   })
  }
