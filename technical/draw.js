@@ -188,7 +188,7 @@ function gate(p,bridge,label='COAST SPRINT'){
 }
 function background(r,horizon){
  const img=getSky(r.course)
- const h=Math.max(H*.54,W*.39),w=h*3
+ const h=Math.max(H*.54,W*.39,(horizon+2)/.822),w=h*3
  const x=(W-w)*(.5+.46*Math.sin(r.route.point(r.s).h))
  const y=horizon-h*.822
  rect(0,0,W,H,['#08cbdd','#16babb','#41bc85','#2479ab'][r.course])
