@@ -231,7 +231,9 @@ class Race {
   this.wheel=clamp((err*3.6-this.side*2.1+turn*.39)/14,-1,1)
   this.stop=this.v>target+.6
   this.gas=this.v<target
-  this.turbo=this.s>330 && this.gas && target>this.v+3 && this.v<37 && Math.abs(turn)<5 && Math.abs(err)<2.8
+  // Lower levels save boost for longer straights. No position-based assistance.
+  const reserve=[101,101,101,90,75,60,45,30,15,0][this.level-1]
+  this.turbo=this.fuel>reserve && this.s>330 && this.gas && target>this.v+3 && this.v<37 && Math.abs(turn)<5 && Math.abs(err)<2.8
  }
  drive(dt,dir,brake,boost,throttle){
   const q=this.route.point
