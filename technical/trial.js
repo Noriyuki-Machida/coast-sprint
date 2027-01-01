@@ -11,10 +11,24 @@ const railX=7.54
 // tuned for short runs with digital controls on a road-relative course.
 const chassis=[
  {halfLength:2.065,halfWidth:.806,mass:1120, wheelbase:2.330, cg:.390, front:.518, drag:.38, brake:16400,
-  drive:11900,top:speedLimit,grip:10.3,rack:.094},
+  top:speedLimit,grip:10.3,rack:.094},
  {halfLength:2,halfWidth:.819,mass:710, wheelbase:2.337, cg:.355, front:.450, drag:.34, brake:10400,
-  drive:8470,top:148/3.6,grip:10.8,rack:.077}
+  top:148/3.6,grip:10.8,rack:.077}
 ]
+// Approximate full-throttle acceleration on level ground (km/h, m/s²).
+// The first shift separates the launch from the slower back-straight pull.
+const pullCurve=[[0,1.55],[14,3.45],[36,4.15],[55,3.8],[61,1.72],
+ [84,1.93],[99,1.73],[110,1.32],[126,1.05],[140,.84],[150,.77]]
+function pullAt(kmh){
+ for(let i=1;i<pullCurve.length;i++){
+  const [b,y]=pullCurve[i]
+  if(kmh<=b){
+   const [a,x]=pullCurve[i-1]
+   return mix(x,y,(kmh-a)/(b-a))
+  }
+ }
+ return pullCurve.at(-1)[1]
+}
 const formatTime = t => {
  const n = Math.round(t*1000)
  return Math.floor(n/60000)+':'+String(Math.floor(n/1000)%60).padStart(2,'0')+'.'+String(n%1000).padStart(3,'0')
@@ -42,7 +56,7 @@ class Race {
   this.steer=0
   this.car=chassis[model]
   this.frontLoad=this.car.front
-  this.side=this.slip=0
+  this.side=this.slip=this.turnCarry=0
   this.scrape=this.yawRate=this.wallDelay=0
   this.yaw=0
   this.ax=0
@@ -246,7 +260,8 @@ class Race {
   const rolling=.24+9.81*slope
   // Lift acts as light braking. Fade the extra drag near walking speed.
   const liftBrake=(1-gas)**2*(1.35+.051*v+2.15*Math.min(1,v/12))*(gas?Math.min(1,v/9):1)
-  const drive=gas*(c.drive/c.mass*.33*(1-.38*v/c.top)+(this.power?(requestedBoost?2.4:1.2):0))
+  const pull=pullAt(v*3.6)*(this.model?1.035:1)
+  const drive=gas*(pull+drag+.24+(this.power?(requestedBoost?2.4:1.2):0))
   const resistance=drag+rolling+liftBrake+(this.off?.005*v*v:0)
   const braking=this.pressure*Math.max(0,13.5-resistance)
   const scrub=Math.max(0,Math.abs(this.side)-5)*2.1
@@ -276,7 +291,14 @@ class Race {
   const inside=requested*outward>0
   const limit=Math.abs(outward-assist)+.95
   const ease=inside?clamp(curve*3,0,1)*clamp((21-v)/5,0,1):0
-  const wheel=mix(requested,clamp(requested,-limit,limit),ease)
+  // Let a committed turn unwind briefly after release, never across an S bend.
+  const bendSign=Math.sign(outward)
+  if(!curve || this.turnCarry*bendSign<0 || dir*bendSign<0)this.turnCarry=0
+  if(curve && dir*bendSign>0)
+   this.turnCarry=mix(this.turnCarry,dir,1-Math.exp(-dt*4))
+  else this.turnCarry*=Math.exp(-dt*1.35)
+  const carry=dir===0?neutral*Math.abs(this.turnCarry)*curve:0
+  const wheel=mix(mix(requested,clamp(requested,-limit,limit),ease),outward-assist,carry)
   const demand=wheel+assist-damping*this.side
   const lateral=clamp(demand,-budget,budget)
   const drift=clamp((Math.abs(this.side)-1)/4,0,1)
