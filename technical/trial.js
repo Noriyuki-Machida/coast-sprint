@@ -4,7 +4,7 @@ const machines = ['MF10  GT','T74  SPECIAL']
 const drivers = ['黒崎 隼人','一ノ瀬 葵','九条 沙耶','桜井 美咲']
 const lanes=[-2.7,2.6,-.6,3.6]
 const speedLimit=150/3.6
-const debrisDuration=.55
+const debrisDuration=.18
 const laps = 2
 const railX=7.54
 // Coast GT chassis data in SI units. Force limits and steering assist are
@@ -126,8 +126,8 @@ class Race {
    this.crashes++
    this.hitSide=clamp(dx*.5,-.82,.82)
    this.hitDepth=clamp(ds*.5,-2,2)
-   this.debris=debrisDuration
-   this.tell('接触',.55)
+   this.debris=ds < -this.car.halfLength ? 0 : debrisDuration
+   this.tell(ds < -this.car.halfLength?'後方から接触':'接触',.55)
   }
  }
  // Road-relative projection of the Coast GT hull onto the rail normal.

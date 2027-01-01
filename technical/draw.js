@@ -205,17 +205,19 @@ function background(r,horizon){
 function drawRace(r,count){
  const q=r.route.point
  const pitch=r.pitch*.19
- const horizon=H*((vertical?.383:.405)-pitch),base=H*(vertical?.756:controls?.795:.831)
+ // Keep the road projection independent of the input device.
+ const base=H*(vertical?.756:.831)
+ const horizon=base-Math.min(.426*H,.58*W)-H*pitch
  const fast=clamp(r.v/speedLimit,0,1)
  const eye=6.45-fast*2.65
  const focus=Math.min(H*1.045,W*.89)*(eye/6.45)*(1-.08*fast)
- const cameraX=r.x*(vertical?.81:.705)+r.roll*1.3
+ const cameraX=r.x*.705+r.roll*1.3
  const here=r.route.sample(r.s)
  ctx.save()
  if(r.flash>0){
   const zoom=1+r.flash*.14
-  ctx.translate((1-zoom)*W/2+Math.sin(r.time*145)*r.flash*Math.min(W*.055,r.debris?39:14),
-    (1-zoom)*H/2+(r.debris?Math.sin(r.time*88)*r.flash*23:0))
+  ctx.translate((1-zoom)*W/2+Math.sin(r.time*145)*r.flash*Math.min(W*.055,14),
+    (1-zoom)*H/2+(r.debris?Math.sin(r.time*88)*r.flash*9:0))
   ctx.scale(zoom,zoom)
  }
  background(r,horizon)
@@ -368,12 +370,13 @@ function drawRace(r,count){
   }
  }
  const scale=focus/eye
- if(r.debris){
-  debris(r,playerX,base,scale,false)
-  if(r.hitDepth>0)debris(r,playerX,base,scale,true)
+ // The player sprite is grounded at the rear axle. Draw contact behind
+ // the body, never over the bumper when the other car is out of view.
+ if(r.debris>0){
+  const contact=project(r.car.halfLength+r.hitDepth,r.x+r.hitSide)
+  sparks(contact,r)
  }
  vehicleView(r,playerX,base,scale)
- if(r.debris && r.hitDepth<=0)debris(r,playerX,base,scale,true)
  if(r.off||r.flash>0){
   const left=r.x<0,grad=ctx.createLinearGradient(left?0:W,0,left?W*.2:W*.8,0)
   grad.addColorStop(0,'#ff4c2699');grad.addColorStop(1,'#ff4c2600');rect(0,0,W,H,grad)
@@ -381,35 +384,18 @@ function drawRace(r,count){
  ctx.restore()
  drawHud(r,count)
 }
-function debris(r,x,y,scale,front){
- const age=debrisDuration-r.debris
- x+=scale*r.hitSide
- y-=scale*(r.hitDepth+2)*.29
+function sparks({x,y,u},r){
+ const t=1-r.debris/debrisDuration
  ctx.save()
- if(!front){
-  for(let i=0;i<24;i++){
-   const t=age-i*.031
-   if(t<0||t>.86)continue
-   const dx=(Math.sin(i*4)*(.8+t*2.4)-r.hitSide*t*.9)*scale
-   const size=(.23+t*.86)*scale
-   const py=y-(.17+t*(.74+.46*Math.sin(i)))*scale
-   const g=ctx.createRadialGradient(x+dx,py,0,x+dx,py,size)
-   g.addColorStop(0,'rgba(236,239,247,'+.52*(1-t/.86)+')')
-   g.addColorStop(1,'#a8b2bf00')
-   ellipse(ctx,x+dx,py,size,size,g)
-  }
- }else{
-  ctx.lineCap='round'
-  for(let i=0;i<32;i++){
-   const t=age-(i%9)*.018
-   if(t<0||t>.55)continue
-   const vx=7*Math.sin(i*24.3),vy=1.6+4.6*Math.abs(Math.cos(i*3.7))
-   const px=x+(t*vx)*scale,py=y-(.35+vy*t-9*t*t)*scale
-   if(py>y+.16*scale)continue
-   ctx.globalAlpha=1-t/.55;ctx.lineWidth=scale*.025
-   ctx.strokeStyle=i%3?'#ffaf39':'#fff9be'
-   ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+vx*scale*.033,py+(18*t-vy)*scale*.033);ctx.stroke()
-  }
+ ctx.globalAlpha=1-t
+ ctx.lineWidth=Math.max(1,u*.023)
+ ctx.strokeStyle='#ffdf88'
+ for(let i=0;i<8;i++){
+  const dx=Math.sin(i*4.1)*(.09+.28*t),dy=.27+Math.abs(Math.cos(i*2.2))*.26*t
+  ctx.beginPath()
+  ctx.moveTo(x+dx*u,y-dy*u)
+  ctx.lineTo(x+dx*u*1.3,y-(dy+.06)*u)
+  ctx.stroke()
  }
  ctx.restore()
 }
