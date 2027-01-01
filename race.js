@@ -156,11 +156,11 @@ class Race {
   const gap=r.s-this.s
   const curve=q(r.s+20).bend
   // Bounded pace adjustment. Opponents negotiate bends and pass on track.
-  const attack=clamp((-gap+5)/75,0,1)
+  const attack=clamp((-gap+7)/32,0,1)
   const lift=clamp((gap-22)/110,0,1)
   const burst=mod(r.s+93*i,363)<133 && Math.abs(curve)<1.3
   let goal=r.max-Math.abs(curve)*1.15+(burst?1.6:0)+attack*3.6-lift*2
-  goal=Math.min(speedLimit,goal,q(r.s+4).pace*(.95-.027*i+.12*attack+.014*i*attack*attack))*(1-.29*lift)
+  goal=Math.min(speedLimit,goal,q(r.s+4).pace*(.97-.025*i+.085*attack+.014*i*attack*attack))*(1-.29*lift)
   let aim=lanes[i]+Math.sin(this.time*.69+i*2)*1.2+curve*.77
   let nearest=35
   for(let j=-1;j<this.rivals.length;j++){
@@ -172,8 +172,8 @@ class Race {
     const sign=Math.abs(other.x)>2.3?-Math.sign(other.x):dx>=0?1:-1
     const spacing=6+r.v*.36+i*.9
     const passing=goal>other.v+.8 || r.v>other.v+1.2
-    if(passing)aim=other.x+sign*3.2
-    if(!passing || dz<spacing*.72){
+    if(passing || (other===this && dz>6))aim=other.x+sign*3.2
+    if(other===this ? dz<6 : (!passing || dz<spacing*.72)){
      goal=Math.min(goal,Math.max(0,other.v+(dz-spacing)*.82))
     }
    }
@@ -182,7 +182,7 @@ class Race {
   r.power=burst&&!r.brake&&r.v>30
   r.stun=Math.max(0,r.stun-dt)
   const response=r.stun>0?.15:1
-  r.v+=response*clamp(goal-r.v,-9.4*dt,(4.65-i*.24+(burst?.55:0)+attack*.7)*dt)
+  r.v+=response*clamp(goal-r.v,-9.4*dt,(4.65-i*.24+(burst?.55:0)+attack*1.75)*dt)
   const want=clamp((clamp(aim,-4.65,4.65)-r.x)*2.1,-4.7,4.7)
   r.side=clamp(mix(r.side,want,1-Math.exp(-dt*8*response)),-r.v,r.v)
   r.yawRate*=Math.exp(-dt*5)
@@ -219,7 +219,7 @@ class Race {
   const slope=(q(this.s+5).y-q(this.s-5).y)/10
   const drag=.5*1.225*1.65*c.drag*v*v/c.mass
   const rolling=.24+9.81*slope
-  const engineBrake=(1-gas)*(2.15+.086*v)*(gas?Math.min(1,v/9):1)
+  const engineBrake=(1-gas)**2*(2.15+.086*v)*(gas?Math.min(1,v/9):1)
   const drive=gas*(c.drive/c.mass*.49*(1-.42*v/c.top)+(this.power?6:0))
   const resistance=drag+rolling+engineBrake+(this.off?.005*v*v:0)
   const braking=this.pressure*Math.max(0,8.65-resistance)

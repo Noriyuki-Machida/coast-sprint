@@ -122,10 +122,10 @@ function select(dc=0,dm=0){
 }
 function ui(){
  syncMusic()
- const home=state==='menu'||state==='help'||state==='load'||state==='grid'
+ const home=state==='menu'||state==='settings'||state==='help'||state==='load'||state==='grid'
  $('home').hidden=!home
  $('screen').hidden=home
- $('help').hidden=$('sound').hidden= !home
+ $('padSetup').hidden=$('help').hidden=$('sound').hidden= !home
  $('full').hidden=!home || !document.fullscreenEnabled
  $('pause').hidden=state!=='run'
  $('touch').hidden=state!=='run'||!controls
@@ -154,7 +154,7 @@ function help(){
  state='help'
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
  <p>5台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>赤い「減速」表示を目安にカーブの手前でブレーキをかけましょう。</p>
- <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>パッドは左スティックで操舵、RTで加速、LTで減速、Aでブースト、STARTで一時停止。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
+ <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>初期設定のパッドは左スティックで操舵、RTで加速、LTで減速、Aでブースト、STARTで一時停止。タイトルの🎮で変更できます。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
  <p>壁をこすったらハンドルを戻し、浅く切って離れましょう。接触すると両車が押し合います。接触後も操作できます。</p>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
@@ -217,6 +217,33 @@ function finish(){
 // Standard Gamepad mapping. Poll independently so pause and the grid work too.
 const padInput={turn:0,gas:0,brake:0,boost:false}
 let lastButtons=0,padIndex=-1
+const defaultPad=[7,6,0,9,14,15,80]
+const buttonNames=['A / ×','B / ○','X / □','Y / △','LB / L1','RB / R1','LT / L2','RT / R2','Back / Share','Start / Options','L3','R3','十字 上','十字 下','十字 左','十字 右']
+let config=defaultPad.slice()
+try{
+ const saved=JSON.parse(get('padConfig'))
+ if(saved?.length===7 && saved.slice(0,6).every(i=>buttonNames[i]) && [40,50,60,70,80,90,100].includes(saved[6]))config=saved
+}catch{}
+$('padSetup').onclick=()=>{
+ state='settings'
+ const labels=['アクセル','ブレーキ','BOOST','一時停止','左','右','全開になる深さ']
+ const rows=labels.map((name,i)=>{
+  const options=i===6?[40,50,60,70,80,90,100]:buttonNames
+  return '<label class="padRow">'+name+'<select>'+options.map((item,j)=>{
+   const value=i===6?item:j
+   return '<option value="'+value+'" '+(config[i]===value?'selected':'')+'>'+item+(i===6?'%':'')+'</option>'
+  }).join('')+'</select></label>'
+ }).join('')
+ const fields=()=>Array.from($('content').querySelectorAll('select'))
+ dialog('<h2>パッド設定</h2><p>走行中のボタンを選択。左スティックも使えます。</p>'+rows+
+ '<p>数値を下げると浅い押し込みで全開になります。</p><progress id="padMeter" max="1" value="0"></progress> <strong id="gasText">未接続</strong><p id="padError"></p>',[
+ ['保存して戻る',()=>{
+  const values=fields().map(el=>Number(el.value))
+  if(new Set(values.slice(0,6)).size!==6){$('padError').textContent='同じボタンが重複しています。';return}
+  config=values;put('padConfig',JSON.stringify(config));menu()
+ }],['初期値に戻す',()=>fields().forEach((el,i)=>el.value=defaultPad[i])],['キャンセル',menu]])
+}
+const pedal=(pad,index,depth)=>clamp(((pad.buttons[index]?.value||0)-.035)/(depth-.035),0,1)
 function pollPad(){
  requestAnimationFrame(pollPad)
  let pads
@@ -224,6 +251,7 @@ function pollPad(){
  const pad=pads[padIndex]||Array.from(pads).find(p=>p?.mapping==='standard')
  if(!pad||document.hidden){
   Object.assign(padInput,{turn:0,gas:0,brake:0,boost:false})
+  if(state==='settings'){$('gasText').textContent='未接続';$('padMeter').value=0}
   if(padIndex>=0&&state==='run')pause()
   padIndex=-1;lastButtons=0
   return
@@ -231,17 +259,24 @@ function pollPad(){
  padIndex=pad.index
  const pressed=i=>pad.buttons[i]?.pressed
  const analog=v=>Math.sign(v)*clamp((Math.abs(v)-.12)/.88,0,1)
- padInput.turn=Number(!!pressed(15))-Number(!!pressed(14))||analog(pad.axes[0]||0)
- padInput.gas=analog(pad.buttons[7]?.value||0)
- padInput.brake=analog(pad.buttons[6]?.value||0)
- padInput.boost=!!pressed(0)
+ padInput.turn=Number(!!pressed(config[5]))-Number(!!pressed(config[4]))||analog(pad.axes[0]||0)
+ padInput.gas=pedal(pad,config[0],config[6]/100)
+ padInput.brake=pedal(pad,config[1],1)
+ padInput.boost=!!pressed(config[2])
  let bits=0
  for(let i=0;i<16;i++)if(pressed(i))bits|=1<<i
  const edge=bits&~lastButtons
  lastButtons=bits
+ if(state==='settings'){
+  const fields=$('content').querySelectorAll('select')
+  const value=pedal(pad,+fields[0].value,+fields[6].value/100)
+  $('padMeter').value=value
+  $('gasText').textContent=Math.round(value*100)+'%'
+  return
+ }
  if(!edge||!document.hasFocus())return
  const tap=i=>edge&(1<<i)
- if(state==='run'){if(tap(9))pause();return}
+ if(state==='run'){if(tap(config[3]))pause();return}
  if(state==='menu'){
   if(tap(14)||tap(15))select(tap(14)?-1:1)
   if(tap(12)||tap(13))select(0,1)
@@ -251,7 +286,8 @@ function pollPad(){
   const buttons=Array.from($('content').querySelectorAll('button'))
   const i=Math.max(0,buttons.indexOf(document.activeElement))
   if(tap(12)||tap(13))buttons[(i+(tap(12)?-1:1)+buttons.length)%buttons.length].focus()
-  if(tap(1))state==='pause'?resume():menu()
+  if(state==='pause'&&config[3]>1&&config[3]<12&&tap(config[3]))resume()
+  else if(tap(1))state==='pause'?resume():menu()
   else if(tap(9)&&state==='pause')resume()
   else if(tap(0)||tap(9))buttons[i].click()
  }
@@ -348,7 +384,7 @@ addEventListener('blur',pause)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 addEventListener('resize',()=>{
  resize();ui()
- if(!['menu','help','load','grid'].includes(state))drawRace(race,count)
+ if(!['menu','help','settings','load','grid'].includes(state))drawRace(race,count)
 })
 paints.forEach((rgb,i)=>{
  const b=document.createElement('button')

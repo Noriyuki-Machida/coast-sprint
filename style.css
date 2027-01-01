@@ -80,3 +80,9 @@ dialog:has(.lineup){width:min(94vw,760px);touch-action:pan-y}
 .song{color:#94dcff}
 @media(max-width:570px) and (orientation:portrait){.lineup{grid-template-columns:repeat(2,1fr)}.lineup img{height:15vh;object-fit:cover;object-position:50% 32%}}
 @media(max-height:500px){.lineup img{height:22vh;object-fit:cover;object-position:50% 32%}#content:has(.lineup){font-size:12px;padding:9px}.lineup{margin-bottom:.45em}#content:has(.lineup) .primary{margin:.45em auto 0}}
+
+#content .padRow{display:flex;align-items:center;justify-content:space-between;margin:.48em 0}
+.padRow select{width:55%;font:inherit;color:white;background:#123e69;border:1px solid #6e9abe;border-radius:7px;padding:.34em}
+#padMeter{accent-color:#55edc2;width:65%;vertical-align:middle}
+#panel:has(.padRow){touch-action:pan-y}
+@media(pointer:coarse){#padSetup{display:none}}

@@ -224,3 +224,12 @@ for(const model of [0,1]){
  console.log('Lift-off after 0.5s',r.side,r.x)
  assert.ok(Math.abs(r.side)<1 && Math.abs(r.x)<3 && !r.crashes)
 }
+
+// A faster rival behind the player should move out and attack, not queue.
+const duel=new Race(0,0)
+duel.s=100;duel.v=36
+const challenger=duel.rivals[0]
+duel.rivals=[challenger]
+Object.assign(challenger,{s:86,v:37,x:0})
+duel.opponent(challenger,0,.1,()=>({bend:0,pace:50}))
+assert.ok(challenger.v>37 && Math.abs(challenger.x)>.1)
