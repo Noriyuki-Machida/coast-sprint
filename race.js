@@ -2,6 +2,8 @@
 // Metres, seconds, positive lateral coordinates to the right.
 const machines = ['MF10  GT','T74  SPECIAL']
 const drivers = ['黒崎 隼人','一ノ瀬 葵','九条 沙耶','桜井 美咲','夏目 結衣','速水 翔']
+const lanes=[-2.7,2.6,-.6,3.6,-3.5,1]
+const spinDuration=1.22
 const laps = 2
 // Coast GT chassis data in SI units. Force limits and steering assist are
 // tuned for short runs with digital controls on a road-relative course.
@@ -32,15 +34,16 @@ class Race {
   this.side=0
   this.yaw=0
   this.ax=0
-  this.roll=0
+  this.roll=this.pitch=this.rollRate=this.pitchRate=0
+  this.crash=this.crashes=this.shield=this.spin=this.spinYaw=0
   this.throttle=false
   this.time=0
   this.rank=7
   this.fuel=68
   this.flash=this.kick=this.bump=this.glow=this.messageTime=0
   this.rivals=drivers.map((name,i)=>({
-   name,id:i+1,s:10+(5-i)*10,x:[-2.7,2.6,-.6,3.6,-3.5,1][i],v:0,
-   max:53.4+course*.47-i*1.76,side:0,passed:false
+   name,id:i+1,s:10+(5-i)*10,x:lanes[i],v:0,
+   max:[60.5,59.8,58.5,56.7,54.8,52.6][i],side:0,passed:false
   }))
   this.pads=[]
   const count=Math.round(this.length/260)
@@ -53,83 +56,152 @@ class Race {
   this.message=message
   this.messageTime=seconds
  }
+ impact(sign,wall){
+  if(this.shield>0)return
+  this.crashes++
+  this.crash=spinDuration
+  this.shield=spinDuration+1.05
+  this.bump=.72
+  this.flash=.32
+  this.spin=sign
+  this.spinYaw=this.yaw
+  this.impactX=wall?-sign:0
+  this.v*=wall?.31:.38
+  this.side=sign*(wall?4.8:2.7)
+  this.kick=this.glow=this.messageTime=0
+  this.power=this.throttle=false
+  this.rollRate=-sign*1.04
+  this.pitchRate=.84
+ }
+ suspension(dt,lateral){
+  const rollTarget=clamp(lateral/this.car.grip,-1,1)*(this.model?.058:.071)
+  const pitchTarget=clamp((this.frontLoad-this.car.front)*.285,-.023,.046)
+  this.rollRate+=((rollTarget-this.roll)*127-this.rollRate*15)*dt
+  this.pitchRate+=((pitchTarget-this.pitch)*173-this.pitchRate*17)*dt
+  this.roll+=this.rollRate*dt
+  this.pitch+=this.pitchRate*dt
+ }
+ opponent(r,i,dt,q){
+  const gap=r.s-this.s
+  const curve=q(r.s+20).bend
+  // Bounded pace adjustment. Opponents negotiate bends and pass on track.
+  const attack=clamp((-gap+8)/48,0,1)
+  const lift=clamp((gap-58)/125,0,1)
+  const burst=mod(r.s+93*i,363)<133 && Math.abs(curve)<1.3
+  let goal=r.max-Math.abs(curve)*(4.4+i*.23)+(burst?6:0)+attack*7.4-lift*3
+  let aim=lanes[i]+Math.sin(this.time*.69+i*2)*1.2+curve*.77
+  let nearest=26
+  for(let j=-1;j<this.rivals.length;j++){
+   const other=j<0?this:this.rivals[j]
+   if(other===r||other.crash>0)continue
+   const dz=other.s-r.s,dx=r.x-other.x
+   if(dz>0&&dz<nearest&&Math.abs(dx)<2.25){
+    nearest=dz
+    const sign=Math.abs(other.x)>2.3?-Math.sign(other.x):dx>=0?1:-1
+    aim=other.x+sign*2.74
+    if(dz<9 && Math.abs(dx)<1.86)goal=Math.min(goal,Math.max(other.v-1,15))
+   }
+  }
+  r.brake=goal<r.v-3
+  r.power=burst&&!r.brake&&r.v>45
+  r.v+=clamp(goal-r.v,-14*dt,(11.2-i*.43+(burst?2:0))*dt)
+  const want=clamp((clamp(aim,-4.65,4.65)-r.x)*2.1,-4.7,4.7)
+  r.side=mix(r.side,want,1-Math.exp(-dt*8))
+  r.x+=r.side*dt
+  r.s+=r.v*dt
+ }
  step(dt,dir,brake,boost,throttle=false) {
   if(this.done)return
   const q=this.route.point, bend=q(this.s).bend
   this.time+=dt
-  for(const k of ['bump','kick','flash','messageTime'])this[k]=Math.max(0,this[k]-dt)
+  for(const k of ['bump','kick','flash','messageTime','shield'])this[k]=Math.max(0,this[k]-dt)
   const c=this.car, v=this.v
-  this.steer=mix(this.steer,dir,1-Math.exp(-dt/c.rack))
-  this.throttle=throttle&&!brake
-  this.brake=brake
-  this.off=Math.abs(this.x)>5.56
-  const using=this.throttle && boost && this.fuel>0 && !this.off
-  this.power=(using||this.kick>0)&&this.throttle&&!this.off
-  this.fuel=clamp(this.fuel+(using?-27:boost?0:2.25)*dt,0,100)
-  this.glow=mix(this.glow,Number(this.power),1-Math.exp(-dt*8))
-  // Longitudinal forces. Lift-off always slows the car, including over a pad.
-  const cap=c.top+(this.power?17:0)
-  const slope=(q(this.s+5).y-q(this.s-5).y)/10
-  const drag=.5*1.225*1.65*c.drag*v*v/c.mass
-  const rolling=.24+9.81*slope
-  const engineBrake=this.throttle?0:1.24+.049*v
-  const drive=this.throttle && v<=cap ? c.drive/c.mass*(1-.39*v/c.top)+(this.power?10:0) : 0
-  const resistance=drag+rolling+engineBrake+(this.off?.018*v*v:0)
-  const braking=brake?c.brake/c.mass:0
-  const ax=drive-braking-resistance-(v>cap?5.4:0)
-  this.v=clamp(v+ax*dt,0,Math.max(v,cap))
-  this.ax=(this.v-v)/dt
-  // Positive acceleration unloads the front. Suspension settles over ~0.2 s.
-  const transfer=clamp(this.ax*c.cg/(9.81*c.wheelbase),-.17,.14)
-  this.frontLoad=mix(this.frontLoad,c.front-transfer,1-Math.exp(-dt*9))
-  // Steering and braking share a grip budget. Route following cancels part
-  // of the centripetal demand so short key presses can steer a tight bend.
-  const budget=c.grip*(this.off?.67:1)*Math.sqrt(1-(braking/19)**2)
-  const frontBite=1+1.12*(this.frontLoad-c.front)
-  const requested=this.steer*34*frontBite*v*v/(v*v+115)
-  const lateral=clamp(requested,-budget,budget)
-  const outward=bend*v*v*.00445
-  const damping=3.38+Math.max(0,20-v)*.52
-  const maxSide=Math.min(v*.48,11.2)
-  this.side=clamp(this.side+(lateral-outward-damping*this.side)*dt,-maxSide,maxSide)
-  this.x+=this.side*dt
-  const heading=Math.atan2(this.side,Math.max(v,9))*180/Math.PI
-  const turnIn=this.steer*frontBite*8*Math.min(1,v/18)
-  this.yaw=mix(this.yaw,heading+turnIn,1-Math.exp(-dt*11))
-  this.roll=mix(this.roll,lateral/c.grip,1-Math.exp(-dt*7))
-  if(Math.abs(this.x)>6.15){
-   this.x=Math.sign(this.x)*6.15
-   this.side=-this.side*.12
-   if(!this.bump){this.v*=.84;this.bump=.6;this.flash=.2}
+  if(this.crash>0){
+   this.crash=Math.max(0,this.crash-dt)
+   const t=1-this.crash/spinDuration
+   this.yaw=this.spinYaw*(1-t)+this.spin*360*t*(2-t)
+   if(!this.crash)this.yaw=0
+   this.steer*=Math.exp(-dt*6)
+   this.v*=Math.exp(-dt*.74)
+   this.side*=Math.exp(-dt*2.3)
+   this.x=clamp(this.x+this.side*dt,-5.9,5.9)
+   this.frontLoad=mix(this.frontLoad,c.front,dt*6)
+   this.suspension(dt,0)
+   this.brake=false
+  }else{
+   this.steer=mix(this.steer,dir,1-Math.exp(-dt/c.rack))
+   this.throttle=throttle&&!brake
+   this.brake=brake
+   this.off=Math.abs(this.x)>5.56
+   const using=this.throttle && boost && this.fuel>0 && !this.off
+   this.power=(using||this.kick>0)&&this.throttle&&!this.off
+   this.fuel=clamp(this.fuel+(using?-27:boost?0:2.25)*dt,0,100)
+   this.glow=mix(this.glow,Number(this.power),1-Math.exp(-dt*8))
+   // Longitudinal forces. Lift-off always slows the car, including over a pad.
+   const cap=c.top+(this.power?17:0)
+   const slope=(q(this.s+5).y-q(this.s-5).y)/10
+   const drag=.5*1.225*1.65*c.drag*v*v/c.mass
+   const rolling=.24+9.81*slope
+   const engineBrake=this.throttle?0:1.24+.049*v
+   const drive=this.throttle && v<=cap ? c.drive/c.mass*(1-.39*v/c.top)+(this.power?10:0) : 0
+   const resistance=drag+rolling+engineBrake+(this.off?.018*v*v:0)
+   const braking=brake?c.brake/c.mass:0
+   const ax=drive-braking-resistance-(v>cap?5.4:0)
+   this.v=clamp(v+ax*dt,0,Math.max(v,cap))
+   this.ax=(this.v-v)/dt
+   // Positive acceleration unloads the front. Suspension settles over ~0.2 s.
+   const transfer=clamp(this.ax*c.cg/(9.81*c.wheelbase),-.17,.14)
+   this.frontLoad=mix(this.frontLoad,c.front-transfer,1-Math.exp(-dt*9))
+   // Steering and braking share a grip budget. Route following cancels part
+   // of the centripetal demand so short key presses can steer a tight bend.
+   const budget=c.grip*(this.off?.67:1)*Math.sqrt(1-(braking/19)**2)
+   const frontBite=1+1.12*(this.frontLoad-c.front)
+   const requested=this.steer*34*frontBite*v*v/(v*v+115)
+   const lateral=clamp(requested,-budget,budget)
+   const outward=bend*v*v*.00445
+   const damping=3.38+Math.max(0,20-v)*.52
+   const maxSide=Math.min(v*.48,11.2)
+   this.side=clamp(this.side+(lateral-outward-damping*this.side)*dt,-maxSide,maxSide)
+   this.x+=this.side*dt
+   const heading=Math.atan2(this.side,Math.max(v,9))*180/Math.PI
+   const turnIn=this.steer*frontBite*8*Math.min(1,v/18)
+   this.yaw=mix(this.yaw,clamp(heading+turnIn,-28,28),1-Math.exp(-dt*9))
+   this.suspension(dt,lateral*.82+outward*.27)
+   if(Math.abs(this.x)>6.15){
+    this.x=Math.sign(this.x)*6.15
+    if(!this.shield && this.v>25 && (Math.abs(this.side)>3.35 || this.v>42)){
+     this.impact(-Math.sign(this.x),true)
+    }else{
+     this.side=-this.side*.15
+     if(!this.bump){this.v*=.8;this.bump=.6;this.flash=.16}
+    }
+   }
   }
   const old=this.s
   const forward=Math.sqrt(Math.max(0,this.v*this.v-this.side*this.side))
   this.s+=forward*dt
-  for(const pad of this.pads)if(!pad.used && old<=pad.s && this.s>pad.s && Math.abs(this.x-pad.x)<1.63){
+  for(const pad of this.pads)if(!this.crash && !pad.used && old<=pad.s && this.s>pad.s && Math.abs(this.x-pad.x)<1.63){
    pad.used=true
    this.fuel=Math.min(100,this.fuel+28)
    this.kick=1.05
    this.tell('BOOST +28')
   }
   for(const [i,r] of this.rivals.entries()){
-   const curve=q(r.s+23).bend
-   const goal=r.max-Math.abs(curve)*(this.course<2?5.3:6.6)
-   r.v+=clamp(goal-r.v,-10*dt,(9.9-i*.4)*dt)
-   let aim=[-2.7,2.6,-.6,3.6,-3.5,1][i]+Math.sin(this.time*.68+i*2)*1.22+curve*.64
-   for(const other of this.rivals){
-    if(other.s>r.s&&other.s-r.s<12&&Math.abs(other.x-r.x)<2.1)
-     aim=other.x+(other.x>0?-2.55:2.55)
-   }
-   r.side=clamp((clamp(aim,-4.55,4.55)-r.x)*1.8,-3.1,3.1)
-   r.x+=r.side*dt
+   this.opponent(r,i,dt,q)
    const gap=r.s-this.s
-   r.s+=r.v*dt
    if(r.s>=this.finish){
     if(!r.time)r.time=this.time-(r.s-this.finish)/r.v
     continue
    }
-   if(Math.abs(gap)<3.95 && Math.abs(r.x-this.x)<1.87){
+   if(!this.shield && Math.abs(gap)<3.95 && Math.abs(r.x-this.x)<1.82){
     const side=this.x>r.x?1:-1
+    const rearEnd=gap>2.9 && this.v-r.v>10 && Math.abs(this.x-r.x)<1.42
+    const sideHit=gap>-.75 && gap<3 && -this.side*side>5.4 && (r.side-this.side)*side>7
+    if(this.v>27 && (rearEnd||sideHit)){
+     this.impact(side,false)
+     r.v*=.93
+     continue
+    }
     if(!this.bump && gap>1 && this.v>r.v+1){
      this.v=Math.max(r.v*.9,this.v*(this.power?.92:.78))
      this.bump=.5

@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const screenCanvas=$('screen'), ctx=screenCanvas.getContext('2d',{alpha:false})
-let W,H,vertical,controls,pixelRatio
+let W,H,vertical,controls,pixelRatio,renderScale=1
 const cars=[], art=[]
 const loadImage=url=>{
  const im=new Image()
@@ -16,7 +16,7 @@ function resize(){
  H=innerHeight
  vertical=H>W
  controls=matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0 || vertical
- pixelRatio=Math.min(devicePixelRatio,2,Math.sqrt(2050000/(W*H)))
+ pixelRatio=Math.min(devicePixelRatio,2,Math.sqrt(2050000/(W*H)))*renderScale
  screenCanvas.width=Math.round(W*pixelRatio)
  screenCanvas.height=Math.round(H*pixelRatio)
  ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0)
@@ -158,14 +158,19 @@ function background(r,horizon){
 // Integrate the visible road in camera space, independent of the simulation tick.
 function drawRace(r,count){
  const q=r.route.point
- const pitch=(r.frontLoad-r.car.front)*.048
+ const pitch=r.pitch*.19
  const horizon=H*((vertical?.383:.405)-pitch),base=H*(vertical?.756:controls?.795:.831)
  const eye=7.25+r.glow*.72
  const focus=Math.min(H*1.045,W*.89)
- const cameraX=r.x*(vertical?.81:.705)+r.roll*.095
+ const cameraX=r.x*(vertical?.81:.705)+r.roll*1.3
  const here=q(r.s)
  ctx.save()
- if(r.flash>0)ctx.translate(Math.sin(r.time*145)*r.flash*14,0)
+ if(r.flash>0){
+  const zoom=1+r.flash*.14
+  ctx.translate((1-zoom)*W/2+Math.sin(r.time*145)*r.flash*Math.min(W*.055,r.crash?39:14),
+    (1-zoom)*H/2+(r.crash?Math.sin(r.time*88)*r.flash*23:0))
+  ctx.scale(zoom,zoom)
+ }
  background(r,horizon)
  const row=[],stride=3,first=Math.floor(r.s/stride)*stride-3
  let last=0,slope=0,offset=0
@@ -260,7 +265,9 @@ function drawRace(r,count){
    const p=project(d)
    const yaw=(q(rival.s).bend*5+rival.side*1.7)+(rival.x-r.x)*-21/(d+eye)
    ctx.globalAlpha=clamp((d+2)/2,0,1)
-   sprite(rival.id,yaw,p.x+p.u*rival.x,p.y,p.u,false)
+   if(rival.power)for(const side of [-1,1])
+    ellipse(ctx,p.x+p.u*(rival.x+side*.56),p.y,p.u*.22,p.u*.09,'#5ff7ffcc')
+   sprite(rival.id,yaw,p.x+p.u*rival.x,p.y,p.u,rival.brake)
    ctx.globalAlpha=1
   })
  }
@@ -280,13 +287,46 @@ function drawRace(r,count){
    poly(ctx,g,x-15,base-7,x+15,base-7,x+side*80+40,H,x+side*80-40,H)
   }
  }
- sprite(r.model,r.yaw,playerX,base,focus/eye,r.brake)
+ const scale=focus/eye
+ if(r.crash)debris(r,playerX,base,scale,false)
+ vehicleView(r,playerX,base,scale)
+ if(r.crash)debris(r,playerX,base,scale,true)
  if(r.off||r.flash>0){
   const left=r.x<0,grad=ctx.createLinearGradient(left?0:W,0,left?W*.2:W*.8,0)
   grad.addColorStop(0,'#ff4c2699');grad.addColorStop(1,'#ff4c2600');rect(0,0,W,H,grad)
  }
  ctx.restore()
  drawHud(r,count)
+}
+function debris(r,x,y,scale,front){
+ const age=spinDuration-r.crash
+ ctx.save()
+ if(!front){
+  for(let i=0;i<24;i++){
+   const t=age-i*.031
+   if(t<0||t>.86)continue
+   const dx=(Math.sin(i*4)*(.8+t*2.4)-r.spin*t*.9)*scale
+   const size=(.23+t*.86)*scale
+   const py=y-(.17+t*(.74+.46*Math.sin(i)))*scale
+   const g=ctx.createRadialGradient(x+dx,py,0,x+dx,py,size)
+   g.addColorStop(0,'rgba(236,239,247,'+.52*(1-t/.86)+')')
+   g.addColorStop(1,'#a8b2bf00')
+   ellipse(ctx,x+dx,py,size,size,g)
+  }
+ }else{
+  ctx.lineCap='round'
+  for(let i=0;i<52;i++){
+   const t=age-(i%9)*.018
+   if(t<0||t>.55)continue
+   const vx=7*Math.sin(i*24.3),vy=1.6+4.6*Math.abs(Math.cos(i*3.7))
+   const px=x+(r.impactX*.85+t*vx)*scale,py=y-(.35+vy*t-9*t*t)*scale
+   if(py>y+.16*scale)continue
+   ctx.globalAlpha=1-t/.55;ctx.lineWidth=scale*.025
+   ctx.strokeStyle=i%3?'#ffaf39':'#fff9be'
+   ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+vx*scale*.033,py+(18*t-vy)*scale*.033);ctx.stroke()
+  }
+ }
+ ctx.restore()
 }
 function drawHud(r,count){
  const unit=Math.min(W/1150,H/675)
@@ -307,6 +347,20 @@ function drawHud(r,count){
  rect(100,2,2,63,'#ffffff80')
  text('LAP',122,14,15,'white','left')
  text(r.lap+' / 2',120,56,33,'white','left')
+ if(count<=0&&!r.done&&r.rivals.length){
+  const lead=r.rank===1
+  let gap=Infinity
+  for(const rival of r.rivals){
+   const d=(rival.s-r.s)*(lead?-1:1)
+   if(d>=0)gap=Math.min(gap,d)
+  }
+  if(isFinite(gap)){
+   const alert=lead&&gap<14
+   poly(ctx,alert?'#ae2716ec':'#061c3fcc',0,80,171,80,164,106,-7,106)
+   text(lead?'2位との差':'前の車まで',6,99,15,'white','left','bold')
+   text(Math.round(gap)+' m',153,99,17,alert?'#fff175':'#96f4ff','right')
+  }
+ }
  ctx.restore()
  ctx.save()
  ctx.translate(vertical?W*.68:W/2,H*.04)
@@ -362,6 +416,11 @@ function drawHud(r,count){
   }
  }else if(r.done){
   text('FINISH!',W/2,H*.33,Math.min(H*.125,W*.178),'#ffe12e')
+ }else if(r.crash>0){
+  text('CRASH!',W/2,H*mid,Math.min(H*.093,W*.145),'#ff602d')
+  text('スピン中  ·  自動復帰',W/2,H*mid+28*s,18*s,'white','center','900')
+ }else if(r.shield>0){
+  text('復帰  ·  接触保護中',W/2,H*mid,20*s,'#aff8ff','center','900')
  }else if(!r.throttle&&r.v<.4){
   text(controls?'「加速」を長押し':'↑ / W でアクセル',W/2,H*mid,24*s,'#ffe931','center','900')
  }else if(r.off){

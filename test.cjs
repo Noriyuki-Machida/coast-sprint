@@ -72,3 +72,55 @@ for(const model of [0,1]){
  advance(lift,20,false)
  assert.equal(lift.v,0)
 }
+
+const tick=1/120
+for(const car of [0,1]){
+ const r=new Race(0,car)
+ r.rivals=[]
+ r.v=44
+ let previous=0,largest=0
+ for(let i=0;i<54;i++){
+  r.step(tick,1,false,false,true)
+  largest=Math.max(largest,Math.abs(r.yaw-previous))
+  previous=r.yaw
+ }
+ assert.ok(largest<1 && r.yaw>8 && r.roll>.036)
+ const roll=r.roll
+ for(let i=0;i<52;i++)r.step(tick,0,true,false,false)
+ assert.ok(r.pitch>.028 && Math.abs(r.roll)<roll*.2)
+ console.log('steering step, roll, dive (degrees)',[largest,roll*180/Math.PI,r.pitch*180/Math.PI].map(n=>n.toFixed(2)))
+}
+function atWall(v){
+ const r=new Race(0,0)
+ Object.assign(r,{x:6.14,v,side:6})
+ r.step(tick,1,false,false,true)
+ return r
+}
+assert.equal(atWall(14).crashes,0)
+const hit=atWall(48)
+assert.ok(hit.crashes===1 && hit.crash>1 && hit.v<17 && !hit.power)
+for(let n=0;n<56;n++)hit.step(tick,1,false,true,true)
+assert.ok(Math.abs(hit.yaw)>120 && !hit.throttle && !hit.power)
+for(let n=0;n<100;n++)hit.step(tick,0,false,false,true)
+assert.ok(hit.crashes===1 && hit.shield>0 && !hit.crash && hit.throttle && Math.abs(hit.x)<5.55)
+const recoverySpeed=hit.v
+for(let n=0;n<135;n++)hit.step(tick,0,false,false,true)
+assert.ok(hit.shield===0 && hit.v>recoverySpeed)
+function contact(gap,speed,side=0,lane=0,otherSide=0){
+ const r=new Race(0,1)
+ r.v=50;r.side=side
+ r.rivals=[{...r.rivals[0],s:gap,v:speed,x:lane,side:otherSide}]
+ r.step(tick,0,false,false,true)
+ return r.crashes
+}
+assert.equal(contact(4,32),1)
+assert.equal(contact(3.9,47),0)
+assert.equal(contact(-3.85,66),0)
+assert.equal(contact(1,48,8,1.7,-1),1)
+const chase=new Race(0,0)
+chase.s=200;chase.v=49
+const leader=chase.rivals[0]
+leader.s=160;leader.v=52
+for(let n=0;n<160;n++)chase.step(tick,0,false,false,true)
+assert.ok(leader.v>55 && chase.s-leader.s<40)
+console.log('OK: hard impact, sideswipe, minor contact, spin, recovery and pursuit')

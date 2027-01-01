@@ -4,6 +4,7 @@ const put=(key,value)=>{try{localStorage.setItem('coast-sprint.1.'+key,value)}ca
 let course=clamp(Number(get('track'))|0,0,3), model=Number(get('model'))===1?1:0
 let sound=get('sound')!=='off', audio,engine,gain,low
 let state='menu',race,count,frame=0,previous=0,carry=0,ready=false
+let frames=0,frameSeconds=0
 const keys=new Set(),pointers=new Map()
 const held=code=>keys.has(code)||[...pointers.values()].includes(code)
 const recordKey=()=>'best.'+course+'.'+model
@@ -34,6 +35,24 @@ function beep(hz,duration=.1){
  g.gain.exponentialRampToValueAtTime(.001,now+duration)
  o.connect(g).connect(audio.destination)
  o.start();o.stop(now+duration)
+}
+function crashSound(){
+ if(!sound||!audio)return
+ const t=audio.currentTime
+ const buf=audio.createBuffer(1,Math.floor(.77*audio.sampleRate),audio.sampleRate)
+ const data=buf.getChannelData(0)
+ let low=0
+ for(let i=0;i<data.length;i++){
+  const s=i/audio.sampleRate,n=Math.random()*2-1
+  low=.94*low+.06*n
+  data[i]=(low*1.9+n*.22)*Math.exp(-8*s)+n*.07*Math.exp(-3*s)*Math.sin(123*s)
+ }
+ const src=audio.createBufferSource()
+ src.buffer=buf;src.connect(audio.destination);src.start(t)
+ const o=audio.createOscillator(),g=audio.createGain()
+ o.frequency.setValueAtTime(146,t);o.frequency.exponentialRampToValueAtTime(38,t+.25)
+ g.gain.setValueAtTime(.24,t);g.gain.exponentialRampToValueAtTime(.001,t+.48)
+ o.connect(g).connect(audio.destination);o.start();o.stop(t+.5)
 }
 function motor(){
  if(!gain)return
@@ -94,6 +113,7 @@ function help(){
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
  <p>7台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>カーブの手前で離すと減速して曲がりやすくなります。</p>
  <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホでは「加速」か「BOOST」を長押し。離すと減速します。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
+ <p>高速での壁への衝突や追突、強い横当たりで<strong>スピン</strong>します。復帰直後は接触から保護されます。</p>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
 function begin(){
@@ -106,6 +126,7 @@ function begin(){
  $('panel').close()
  cancelAnimationFrame(frame)
  resetInput();resize()
+ frames=0;frameSeconds=0
  race=new Race(course,model)
  state='run';count=3;carry=0
  ui();beep(480);previous=performance.now()
@@ -133,6 +154,7 @@ function finish(){
  <div class="place">${race.rank}<span style="font-size:.46em"> 位 / 7</span></div>
  <div class="time">${formatTime(race.time)}</div>
  <p>${tracks[course].name}　${machines[model]}　2周</p>
+ <p>クラッシュ　${race.crashes} 回</p>
  <p>自己ベスト　<strong>${formatTime(pb?race.time:last)}</strong></p>
  <p>${race.rank===1?'優勝！ 次のコースにも挑戦しよう。':'優勝　'+race.rivals.filter(r=>r.time).sort((a,b)=>a.time-b.time)[0].name}</p>`,
  [['もう一度走る',begin],['次のコース',()=>{select(1);begin()}],['タイトルへ',menu]])
@@ -141,6 +163,16 @@ function loop(now){
  if(state!=='run')return
  const elapsed=Math.min(.1,Math.max(0,(now-previous)/1000))
  previous=now;carry+=elapsed
+ // Sample the countdown once. Reduce pixel cost on slower devices without
+ // changing the 120 Hz simulation or switching quality during a corner.
+ if(count>1 && frames<42){
+  frames++
+  if(frames>6)frameSeconds+=elapsed
+  if(frames===42 && frameSeconds>1 && renderScale===1){
+   renderScale=.8
+   resize()
+  }
+ }
  const dt=1/120
  while(carry>=dt){
   carry-=dt
@@ -157,12 +189,13 @@ function loop(now){
   }
   if(prev>0)beep(960,.32)
   const dir=Number(held('ArrowRight')||held('KeyD'))-Number(held('ArrowLeft')||held('KeyA'))
-  const kick=race.kick,bump=race.bump
+  const kick=race.kick,bump=race.bump,crashes=race.crashes
   // Touch BOOST is also a gas pedal, leaving the other thumb free to steer.
   const throttle=held('ArrowUp')||held('KeyW')||[...pointers.values()].includes('Space')
   race.step(dt,dir,held('ArrowDown')||held('KeyS'),held('Space'),throttle)
   if(!kick&&race.kick)beep(860,.22)
-  if(!bump&&race.bump)beep(85,.16)
+  if(crashes!==race.crashes)crashSound()
+  else if(!bump&&race.bump)beep(85,.16)
   if(race.done){beep(1040,.4);resetInput()}
  }
  drawRace(race,count);motor()
