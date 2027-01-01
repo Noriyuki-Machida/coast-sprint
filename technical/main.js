@@ -154,24 +154,37 @@ function menu(){
 function help(){
  state='help'
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
- <p>初回はレベル7。前回の2周タイムに合わせてコース・車種別にレベル1〜10を選びます。走行中は固定です。</p><p>5台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>赤い「減速」表示を目安にカーブの手前でブレーキをかけましょう。</p>
+ <p>初回はレベル6。同じレベルで通算2勝すると1段階昇格。基準タイムより3%以上遅い敗戦が2回続くと1段階下がります。上限は10です。走行中は固定です。</p><p>5台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>赤い「減速」表示を目安にカーブの手前でブレーキをかけましょう。</p>
  <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>初期設定のパッドは左スティックで操舵、RTで加速、LTで減速、Aでブースト、STARTで一時停止。タイトルの🎮で変更できます。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
  <p>壁をこすったらハンドルを戻し、浅く切って離れましょう。接触すると両車が押し合います。接触後も操作できます。</p>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
-// Fastest clean reference from four drivers, seconds per two laps.
+// Two-lap leader times measured without player interference.
 const reference=[
- [188,176,167,162,157,153,151,149,147,145],
- [176,165,158,153,149,146,144,143,141,140],
- [116,109,104,100,97,95,93,92,91,90],
- [135,127,121,117,113,110,108,107,105,104]
+ [188,176,167,159,153,149,145,142,139,136],
+ [176,165,158,150,146,143,140,137,135,133],
+ [116,109,104,98,95,92,90,88,86,84],
+ [135,127,121,114,110,107,104,102,99,97]
 ]
-function levelFor(time){
- if(!(time>0))return 7
- const times=reference[course]
- return 1+times.reduce((best,t,i)=>Math.abs(t-time-.45)<Math.abs(times[best]-time-.45)?i:best,0)
+const progressKey=()=>'t3.'+course+'.'+model
+function progress(){
+ try{
+  const saved=JSON.parse(get(progressKey()))
+  if(Number.isInteger(saved?.level)&&saved.level>=1&&saved.level<=10)return saved
+ }catch{}
+ const time=Number(get('last.'+course+'.'+model)),times=reference[course]
+ const level=time>0?1+times.reduce((best,t,i)=>Math.abs(t-time)<Math.abs(times[best]-time)?i:best,0):6
+ return {level:Math.min(level,7),wins:0,slow:0}
 }
-function levelNow(){return levelFor(Number(get('last.'+course+'.'+model)))}
+const levelNow=()=>progress().level
+function advanceLevel(current,rank,time){
+ let {level,wins,slow}=current
+ slow=rank>1 && time>=reference[course][level-1]*1.03 ? slow+1 : 0
+ if(rank===1 && level<10)wins++
+ if(wins>=2){level++;wins=0}
+ if(slow>=2){level=Math.max(1,level-1);wins=slow=0}
+ return {level,wins,slow}
+}
 let speaker=Number(get('speaker'))||0
 function begin(){launch(true)}
 function launch(intro=false){
@@ -219,13 +232,16 @@ function resume(){
 function finish(){
  const last=best(),pb=!last||race.time<last
  if(pb)put(recordKey(),race.time)
+ const next=advanceLevel(progress(),race.rank,race.time)
+ put(progressKey(),JSON.stringify(next))
  put('last.'+course+'.'+model,race.time)
  state='result';ui()
  dialog(`<div class="tag">${pb?'NEW BEST!':'RACE RESULT'}</div>
  <div class="place">${race.rank}<span style="font-size:.46em"> 位 / 5</span></div>
  <div class="time">${formatTime(race.time)}</div>
  <p>${tracks[course].name}　${machines[model]}　2周</p>
- <p>レベル ${race.level}　→　次回 <strong>レベル ${levelNow()}</strong></p>
+ <p>レベル ${race.level}　→　次回 <strong>レベル ${next.level}</strong></p>
+ <p>${next.level===10?"最高レベル":"次の昇格まで あと"+(2-next.wins)+"勝"}</p>
  <p>クラッシュ　${race.crashes} 回</p>
  <p>自己ベスト　<strong>${formatTime(pb?race.time:last)}</strong></p>
  <p>${race.rank===1?'優勝！ 次のコースにも挑戦しよう。':'優勝　'+race.rivals.filter(r=>r.time).sort((a,b)=>a.time-b.time)[0].name}</p>`,

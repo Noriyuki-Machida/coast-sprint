@@ -177,7 +177,7 @@ class Race {
   const road=q(this.s+this.v*look)
   // Same reference lap for all four. Different sectors suit different drivers.
   const rhythm=Math.sin(this.s/103+i*Math.PI/2)
-  const factor=[.735,.79,.835,.87,.904,.93,.951,.97,.987,1][this.level-1]
+  const factor=[.735,.79,.835,.89,.93,.97,1,1.03,1.06,1.09][this.level-1]
   const intent=factor+[0,.007,.009,-.005][i]+rhythm*.021
   let target=Math.min(road.pace*intent,speedLimit*Math.min(1,intent+.08))
   let line=lanes[i]*.35+clamp(road.curvature*115,-2,2)
