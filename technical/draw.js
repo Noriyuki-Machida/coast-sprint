@@ -206,11 +206,13 @@ function drawRace(r,count){
  const q=r.route.point
  const pitch=r.pitch*.19
  // Keep the road projection independent of the input device.
- const base=H*(vertical?.756:.831)
- const horizon=base-Math.min(.426*H,.58*W)-H*pitch
+ // Keep road height proportional to the car projection even on tall screens.
+ const lens=Math.min(H*1.045,W*.89)
+ const base=H*(vertical?.735:.831)
+ const horizon=base-lens*(.382+pitch)
  const fast=clamp(r.v/speedLimit,0,1)
  const eye=6.45-fast*2.65
- const focus=Math.min(H*1.045,W*.89)*(eye/6.45)*(1-.08*fast)
+ const focus=lens*(eye/6.45)*(1-.08*fast)
  const cameraX=r.x*.705+r.roll*1.3
  const here=r.route.sample(r.s)
  ctx.save()
@@ -222,13 +224,13 @@ function drawRace(r,count){
  }
  background(r,horizon)
  const sin=Math.sin(here.h),cos=Math.cos(here.h)
- const stride=3,first=Math.floor(r.s/stride)*stride-3
+ const stride=3,first=Math.floor(r.s/stride)*stride-6
  function frameAt(s){
   const p=r.route.sample(s),dx=p.x-here.x,dz=p.z-here.z
   const theta=angle(p.h-here.h)
   return {s,d:s-r.s,bend:p.bend,theta,cs:Math.cos(theta),sn:Math.sin(theta),
    right:dx*cos+dz*sin-cameraX,depth:eye+dx*sin-dz*cos,
-   height:(base-horizon)*eye-(p.y-here.y)*H*.22}
+   height:(base-horizon)*eye-(p.y-here.y)*lens*.21}
  }
  function edge(frame,x){
   const depth=frame.depth-frame.sn*x
@@ -423,13 +425,18 @@ function drawHud(r,count){
   let gap=Infinity
   for(const rival of r.rivals){
    const d=(rival.s-r.s)*(lead?-1:1)
-   if(d>=0)gap=Math.min(gap,d)
+   if(d<0)continue
+   // Race progress is centre-to-centre. Only a car in our path is a headway.
+   const width=r.car.halfWidth+rival.car.halfWidth
+   if(!lead && Math.abs(rival.x-r.x)>=width)continue
+   const clearance=lead?d:Math.max(0,d-r.car.halfLength-rival.car.halfLength)
+   gap=Math.min(gap,clearance)
   }
   if(isFinite(gap)){
    const alert=lead&&gap<14
    poly(ctx,alert?'#ae2716ec':'#061c3fcc',0,80,171,80,164,106,-7,106)
    text(lead?'2位との差':'前の車まで',6,99,15,'white','left','bold')
-   text(Math.round(gap)+' m',153,99,17,alert?'#fff175':'#96f4ff','right')
+   text((gap<10&&!lead?gap.toFixed(1):Math.round(gap))+' m',153,99,17,alert?'#fff175':'#96f4ff','right')
   }
  }
  ctx.restore()

@@ -5,6 +5,8 @@ let course=clamp(Number(get('track'))|0,0,3), model=Number(get('model'))===1?1:0
 const linkedTrack=new URLSearchParams(location.search).get('track')
 const linkedIndex=tracks.findIndex(t=>t.id===linkedTrack)
 if(linkedIndex>=0)course=linkedIndex
+const linkedModel=new URLSearchParams(location.search).get('model')
+if(linkedModel==='0'||linkedModel==='1')model=Number(linkedModel)
 let sound=get('sound')!=='off', audio,engine,gain,low
 let state='menu',race,count,frame=0,previous=0,carry=0,ready=false
 let frames=0,frameSeconds=0
@@ -111,9 +113,10 @@ function updateSpeaker(){
 function select(dc=0,dm=0){
  course=mod(course+dc,4);model=mod(model+dm,2)
  if(dc||dm){
-  if(dc && linkedIndex>=0){
+  if(linkedIndex>=0 || linkedModel!==null){
    const url=new URL(location.href)
    url.searchParams.set('track',tracks[course].id)
+   url.searchParams.set('model',model)
    if(url.protocol.startsWith('http'))history.replaceState(null,'',url)
   }
   put('track',course);put('model',model);startAudio();beep(560,.069)
