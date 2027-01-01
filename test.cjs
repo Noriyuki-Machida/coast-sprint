@@ -22,8 +22,7 @@ for (let track=0; track<4; track++) for(let car=0; car<2; car++){
   assert.ok(r.fuel>=0 && r.fuel<=100 && r.rank>=1 && r.rank<=5)
  }
  assert.ok(r.done && r.lap===2 && r.s===r.finish)
- assert.ok(r.pads.some(p=>p.used))
- // Also check the fuel and boost effect on a direct crossing.
+ // A missed line can bypass every pad. Check the fuel and boost effect on a direct crossing.
  const crossing=new Race(track,car),pad=crossing.pads[0]
  Object.assign(crossing,{s:pad.s-.05,x:pad.x,v:25,rivals:[]})
  crossing.step(1/120,0,false,false,true)
@@ -60,6 +59,7 @@ for(const model of [0,1]){
  assert.ok(gas.v>40 && 40>coast.v && coast.v>brake.v && brake.v>0)
  assert.ok(gas.frontLoad<coast.frontLoad && coast.frontLoad<brake.frontLoad)
  console.log('144 km/h after 1s, gas / lift / brake:',[gas,coast,brake].map(r=>(r.v*3.6).toFixed(1)))
+ assert.ok(brake.v*3.6>111 && brake.v*3.6<117)
  assert.ok(coast.v*3.6<125 && coast.v*3.6>113)
  const flat=new Race(0,model)
  flat.rivals=[]
@@ -148,7 +148,7 @@ assert.ok(hit.crashes===1 && hit.v>25 && hit.v<39 && target.v>30 && target.v<=15
 assert.ok(hit.yawRate && target.yawRate && hit.throttle)
 console.log('Rear end km/h: 144 / 79.2 →',hit.v*3.6,target.v*3.6)
 hit.step(tick,-1,true,false,true)
-assert.ok(hit.brake && hit.steer<0 && hit.ax<-10 && target.yaw!==0)
+assert.ok(hit.brake && hit.steer<0 && hit.ax<0 && hit.ax>-9 && target.yaw!==0)
 for(let n=0;n<120;n++){
  hit.step(tick,0,false,false,true)
  assert.ok(Math.abs(hit.yaw)<45 && Math.abs(target.yaw)<45 && hit.throttle)
@@ -202,7 +202,7 @@ for(const model of [0,1]){
  }
  const saved=recover(true)
  assert.equal(saved.crashes,0)
- assert.ok(Math.abs(saved.x)<4 && saved.v<28)
+ assert.ok(Math.abs(saved.x)<4 && saved.v<32 && saved.v>29)
  assert.equal(recover(false).crashes,1)
  console.log('Recovered from 140 km/h slide, offset (m)',saved.x.toFixed(2))
 }
@@ -215,3 +215,12 @@ const paceAt=gap=>{
  return leader.v
 }
 assert.ok(paceAt(100)<paceAt(15)&&paceAt(15)<paceAt(-40))
+
+for(const model of [0,1]){
+ const r=new Race(0,model)
+ r.route={point:()=>({bend:.86,curvature:.01,y:0})}
+ Object.assign(r,{v:39,x:-2,side:-3,rivals:[]})
+ for(let n=0;n<60;n++)r.step(tick,0,false,false,false)
+ console.log('Lift-off after 0.5s',r.side,r.x)
+ assert.ok(Math.abs(r.side)<1 && Math.abs(r.x)<3 && !r.crashes)
+}

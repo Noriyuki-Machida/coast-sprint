@@ -93,7 +93,7 @@ function motor(){
  const volume=state==='run'&&sound&&!race.done?(race.power?.085:race.throttle?.056:.024):0
  const v=race?.v||0,t=audio.currentTime
  const moving=volume?Math.min(1,Math.max(0,(v-4)/19)):0
- squeal.volume.setTargetAtTime(moving&&race.brake?.54*moving:0,t,.035)
+ squeal.volume.setTargetAtTime(moving&&race.brake?.54*race.pressure*moving:0,t,.035)
  squeal.pitch.setTargetAtTime(950+v*12+43*Math.sin(t*37),t,.018)
  skid.volume.setTargetAtTime(moving?Math.max(race.slip*.39,race.scrape*.32)*moving:0,t,.055)
  skid.pitch.setTargetAtTime(420+(race?.scrape||0)*1100+v*8+50*Math.sin(t*21),t,.035)
@@ -154,7 +154,7 @@ function help(){
  state='help'
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
  <p>5台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>赤い「減速」表示を目安にカーブの手前でブレーキをかけましょう。</p>
- <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
+ <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>パッドは左スティックで操舵、RTで加速、LTで減速、Aでブースト、STARTで一時停止。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
  <p>壁をこすったらハンドルを戻し、浅く切って離れましょう。接触すると両車が押し合います。接触後も操作できます。</p>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
@@ -214,6 +214,49 @@ function finish(){
  <p>${race.rank===1?'優勝！ 次のコースにも挑戦しよう。':'優勝　'+race.rivals.filter(r=>r.time).sort((a,b)=>a.time-b.time)[0].name}</p>`,
  [['もう一度走る',launch],['次のコース',()=>{select(1);begin()}],['タイトルへ',menu]])
 }
+// Standard Gamepad mapping. Poll independently so pause and the grid work too.
+const padInput={turn:0,gas:0,brake:0,boost:false}
+let lastButtons=0,padIndex=-1
+function pollPad(){
+ requestAnimationFrame(pollPad)
+ let pads
+ try{pads=navigator.getGamepads()}catch{return}
+ const pad=pads[padIndex]||Array.from(pads).find(p=>p?.mapping==='standard')
+ if(!pad||document.hidden){
+  Object.assign(padInput,{turn:0,gas:0,brake:0,boost:false})
+  if(padIndex>=0&&state==='run')pause()
+  padIndex=-1;lastButtons=0
+  return
+ }
+ padIndex=pad.index
+ const pressed=i=>pad.buttons[i]?.pressed
+ const analog=v=>Math.sign(v)*clamp((Math.abs(v)-.12)/.88,0,1)
+ padInput.turn=Number(!!pressed(15))-Number(!!pressed(14))||analog(pad.axes[0]||0)
+ padInput.gas=analog(pad.buttons[7]?.value||0)
+ padInput.brake=analog(pad.buttons[6]?.value||0)
+ padInput.boost=!!pressed(0)
+ let bits=0
+ for(let i=0;i<16;i++)if(pressed(i))bits|=1<<i
+ const edge=bits&~lastButtons
+ lastButtons=bits
+ if(!edge||!document.hasFocus())return
+ const tap=i=>edge&(1<<i)
+ if(state==='run'){if(tap(9))pause();return}
+ if(state==='menu'){
+  if(tap(14)||tap(15))select(tap(14)?-1:1)
+  if(tap(12)||tap(13))select(0,1)
+  if(tap(4)||tap(5))$('colors').children[(paintIndex()+(tap(4)?3:1))%4].click()
+  if(tap(0)||tap(9))begin()
+ }else if($('panel').open){
+  const buttons=Array.from($('content').querySelectorAll('button'))
+  const i=Math.max(0,buttons.indexOf(document.activeElement))
+  if(tap(12)||tap(13))buttons[(i+(tap(12)?-1:1)+buttons.length)%buttons.length].focus()
+  if(tap(1))state==='pause'?resume():menu()
+  else if(tap(9)&&state==='pause')resume()
+  else if(tap(0)||tap(9))buttons[i].click()
+ }
+}
+if(navigator.getGamepads)requestAnimationFrame(pollPad)
 function loop(now){
  if(state!=='run')return
  const elapsed=Math.min(.1,Math.max(0,(now-previous)/1000))
@@ -247,7 +290,7 @@ function loop(now){
   const kick=race.kick,bump=race.bump,crashes=race.crashes
   // Touch BOOST is also a gas pedal, leaving the other thumb free to steer.
   const throttle=held('ArrowUp')||held('KeyW')||[...pointers.values()].includes('Space')
-  race.step(dt,dir,held('ArrowDown')||held('KeyS'),held('Space'),throttle)
+  race.step(dt,dir||padInput.turn,held('ArrowDown')||held('KeyS')||padInput.brake,held('Space')||padInput.boost,throttle||padInput.gas)
   if(!kick&&race.kick)beep(860,.22)
   if(crashes!==race.crashes)crashSound()
   else if(!bump&&race.bump)beep(85,.16)
