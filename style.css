@@ -51,7 +51,10 @@ dialog::backdrop{background:#03132988;backdrop-filter:blur(6px)}
 #touch button{width:clamp(54px,15vw,90px);aspect-ratio:1;height:auto;touch-action:none;font-size:clamp(14px,2.35vw,21px);border:1px solid white}
 #touch svg{width:48%;height:48%}
 #touch [data-key=Space]{background:#ffdb29;color:#071637;font:bold clamp(12px,1.75vw,18px) Arial}
-#touch button.down{scale:.94;background:#00b7fa}
+#touch [data-key=ArrowUp]{background:#087a62e8;border:2px solid #8efed1}
+#touch button[data-key].down{scale:.94;background:#00b7fa}
+@media(orientation:landscape){#touch button{width:min(10.5vw,20vh,90px)}#touch div{gap:1.3vw}}
+@media(orientation:portrait){#touch button{width:min(15.2vw,86px)}#touch div{gap:1.95vw}}
 @media(hover:hover){button:hover{filter:brightness(1.12)}nav button:hover,.picker button:hover,#content .sub:hover{background-color:#448ccb66}.primary:hover{scale:1.035}}
 @media(max-aspect-ratio:1/1){
  #home{background:linear-gradient(#0344a7 15%,transparent 27%,transparent 51%,#041f43 72%,#02132d),url(assets/cover.webp) 70% 35%/auto 58% no-repeat,#0447ac}

@@ -37,11 +37,11 @@ function beep(hz,duration=.1){
 }
 function motor(){
  if(!gain)return
- const volume=state==='run'&&sound?(race.power?.085:race.brake?.027:.056):0
+ const volume=state==='run'&&sound&&!race.done?(race.power?.085:race.throttle?.056:.024):0
  const v=race?.v||0,t=audio.currentTime
  gain.gain.setTargetAtTime(volume,t,.045)
  engine.frequency.setTargetAtTime(41+v*1.4+Math.min(13,v%14)*3+Math.sin(t*24)*1.2,t,.065)
- low.frequency.setTargetAtTime(160+v*6+(race?.power?420:0),t,.08)
+ low.frequency.setTargetAtTime(140+v*(race?.throttle?6:3)+(race?.power?420:0),t,.08)
 }
 function updateSpeaker(){
  $('sound').querySelector('use').setAttribute('href',sound?'#speaker':'#silent')
@@ -92,8 +92,8 @@ function menu(){
 function help(){
  state='help'
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
- <p>7台で2周。<strong>オートアクセル</strong>で加速します。<br>コーナーでは内側にハンドルを切ろう。</p>
- <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、スペースでブースト</li><li>青いパネルを踏むと加速＆ゲージ回復。ライバルを初めて抜いたときも回復します。</li><li>スマホは画面下のボタンで操作。横向きもおすすめです。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
+ <p>7台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>カーブの手前で離すと減速して曲がりやすくなります。</p>
+ <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホでは「加速」か「BOOST」を長押し。離すと減速します。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
 function begin(){
@@ -158,7 +158,9 @@ function loop(now){
   if(prev>0)beep(960,.32)
   const dir=Number(held('ArrowRight')||held('KeyD'))-Number(held('ArrowLeft')||held('KeyA'))
   const kick=race.kick,bump=race.bump
-  race.step(dt,dir,held('ArrowDown')||held('KeyS'),held('Space'))
+  // Touch BOOST is also a gas pedal, leaving the other thumb free to steer.
+  const throttle=held('ArrowUp')||held('KeyW')||[...pointers.values()].includes('Space')
+  race.step(dt,dir,held('ArrowDown')||held('KeyS'),held('Space'),throttle)
   if(!kick&&race.kick)beep(860,.22)
   if(!bump&&race.bump)beep(85,.16)
   if(race.done){beep(1040,.4);resetInput()}

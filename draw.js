@@ -5,7 +5,7 @@ let W,H,vertical,controls,pixelRatio
 const cars=[], art=[]
 const loadImage=url=>{
  const im=new Image()
- im.src='assets/'+url+'.webp'
+ im.src='assets/'+url+'.webp?v=1.1.0'
  art.push(im.decode())
  return im
 }
@@ -92,6 +92,11 @@ function getSky(id){
  })
  return cachedSky
 }
+// Lamp centres measured in each rear view, relative to the road anchor.
+const lamps=[
+ [[-70,-40,70,-40],[-90,-42,49,-39],[-112,-45,22,-38],[-136,-47,-9,-36],[-154,-50,-49,-35]],
+ [[-69,-32,69,-32],[-89,-34,47,-30],[-112,-36,23,-29],[-133,-39,-9,-26],[-154,-42,-49,-25]]
+]
 function sprite(id,angle,x,y,scale,brake){
  const k=clamp(Math.round(Math.abs(angle)/6),0,4)
  const size=cars[id].width/3,w=scale*4
@@ -99,12 +104,12 @@ function sprite(id,angle,x,y,scale,brake){
  ctx.translate(x,y)
  // The source camera sits behind the right flank at positive azimuth.
  if(angle< -3)ctx.scale(-1,1)
- ellipse(ctx,0,-scale*.09,w*(.29+k*.023),scale*.23,'#06102288')
- ellipse(ctx,0,-scale*.08,w*(.231+k*.023),scale*.158,'#060917bb')
- ctx.drawImage(cars[id],k%3*size,Math.floor(k/3)*size,size,size,-w/2,-w,w,w)
- if(brake)for(let side of [-1,1]){
-  let sx=w*(side*.151-.022*k),sy=-w*(id?.093:.109)
-  let grad=ctx.createRadialGradient(sx,sy,0,sx,sy,.087*w)
+ // Every view includes its projected underbody and four contact shadows.
+ // Frame y=.91 is the shared ground datum, not the bottom of the exhaust.
+ ctx.drawImage(cars[id],k%3*size,Math.floor(k/3)*size,size,size,-w/2,-w*.91,w,w)
+ if(brake)for(let side of [0,2]){
+  const lamp=lamps[id%2][k],sx=w*lamp[side]/376,sy=w*lamp[side+1]/376
+  let grad=ctx.createRadialGradient(sx,sy,0,sx,sy,.059*w)
   grad.addColorStop(0,'#fffeca');grad.addColorStop(.21,'#ff3724');grad.addColorStop(1,'#ff000000')
   ellipse(ctx,sx,sy,.09*w,.078*w,grad)
  }
@@ -153,10 +158,11 @@ function background(r,horizon){
 // Integrate the visible road in camera space, independent of the simulation tick.
 function drawRace(r,count){
  const q=r.route.point
- const horizon=H*(vertical?.383:.405),base=H*(vertical?.756:controls?.795:.831)
+ const pitch=(r.frontLoad-r.car.front)*.048
+ const horizon=H*((vertical?.383:.405)-pitch),base=H*(vertical?.756:controls?.795:.831)
  const eye=7.25+r.glow*.72
  const focus=Math.min(H*1.045,W*.89)
- const cameraX=r.x*(vertical?.81:.705)
+ const cameraX=r.x*(vertical?.81:.705)+r.roll*.095
  const here=q(r.s)
  ctx.save()
  if(r.flash>0)ctx.translate(Math.sin(r.time*145)*r.flash*14,0)
@@ -274,7 +280,7 @@ function drawRace(r,count){
    poly(ctx,g,x-15,base-7,x+15,base-7,x+side*80+40,H,x+side*80-40,H)
   }
  }
- sprite(r.model,r.steer*17+here.bend*3,playerX,base+Math.sin(r.time*50)*r.v*.007,focus/eye,r.brake)
+ sprite(r.model,r.yaw,playerX,base,focus/eye,r.brake)
  if(r.off||r.flash>0){
   const left=r.x<0,grad=ctx.createLinearGradient(left?0:W,0,left?W*.2:W*.8,0)
   grad.addColorStop(0,'#ff4c2699');grad.addColorStop(1,'#ff4c2600');rect(0,0,W,H,grad)
@@ -350,9 +356,14 @@ function drawHud(r,count){
  if(count>-.7){
   const v=count>0?Math.ceil(count):'GO!'
   text(v,W/2,H*mid,Math.min(H*.153,W*.215),'#ffe337')
-  if(count>0)text(tracks[r.course].name+'   /   2 LAPS',W/2,H*mid+30*s,19*s,'white','center','900')
+  if(count>0){
+   text(tracks[r.course].name+'   /   2 LAPS',W/2,H*mid+30*s,19*s,'white','center','900')
+   text(controls?'「加速」を長押し':'↑ / W でアクセル',W/2,H*mid+58*s,20*s,'#fff27a','center','900')
+  }
  }else if(r.done){
   text('FINISH!',W/2,H*.33,Math.min(H*.125,W*.178),'#ffe12e')
+ }else if(!r.throttle&&r.v<.4){
+  text(controls?'「加速」を長押し':'↑ / W でアクセル',W/2,H*mid,24*s,'#ffe931','center','900')
  }else if(r.off){
   text('コースに戻ろう',W/2,H*mid,24*s,'#ffec78','center','900')
  }else if(r.messageTime>0){

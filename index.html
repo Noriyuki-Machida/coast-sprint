@@ -8,7 +8,7 @@
 <meta name="description" content="クラシックカーで海岸線を駆け抜けよう。2台のマシンと4コースで楽しむ、7台のスプリントレース。">
 <link rel="icon" href="assets/flag.svg">
 <link rel="preload" as="image" href="assets/cover.webp">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=1.1.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -42,7 +42,7 @@
 </div>
 </div>
 <aside id="record"></aside>
-<footer><span>COAST SPRINT　v1.0.0</span><span class="hints"><kbd>←</kbd><kbd>→</kbd> ハンドル　 <kbd>↓</kbd> ブレーキ　 <kbd>SPACE</kbd> ブースト</span></footer>
+<footer><span>COAST SPRINT　v1.1.0</span><span class="hints"><kbd>↑</kbd> アクセル　 <kbd>←</kbd><kbd>→</kbd> ハンドル　 <kbd>↓</kbd> ブレーキ　 <kbd>SPACE</kbd> ブースト</span></footer>
 </section>
 <nav>
 <button id="help" aria-label="遊び方" title="遊び方"><svg><use href="#question"/></svg></button>
@@ -52,12 +52,12 @@
 </nav>
 <div id="touch" hidden>
 <div><button data-key="ArrowLeft" aria-label="左"><svg><use href="#chev"/></svg></button><button data-key="ArrowRight" aria-label="右"><svg><use href="#chev"/></svg></button></div>
-<div><button data-key="ArrowDown">減速</button><button data-key="Space">⚡<br>BOOST</button></div>
+<div><button data-key="ArrowDown">減速</button><button data-key="Space" aria-label="ブースト加速">⚡<br>BOOST</button><button data-key="ArrowUp">加速</button></div>
 </div>
 <dialog id="panel"><div id="content"></div></dialog>
 </main>
 <script src="tracks.js"></script>
-<script src="race.js"></script>
-<script src="draw.js"></script>
-<script src="main.js"></script>
+<script src="race.js?v=1.1.0"></script>
+<script src="draw.js?v=1.1.0"></script>
+<script src="main.js?v=1.1.0"></script>
 </body></html>
