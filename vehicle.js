@@ -142,7 +142,7 @@ const vehicleView=(()=>{
   }
   const u=scale/ppm
   ctx.drawImage(canvas,left,top,w,h,x+(left-width/2)*u,y+(top-anchor)*u,w*u,h*u)
-  if(r.brake && !r.crash && Math.abs(r.yaw)<45){
+  if(r.brake && Math.abs(r.yaw)<45){
    for(const side of [-1,1]){
     const lx=(r.model?.553:.57)*side,ly=(r.model?.463:.543)-.34,lz=r.model?2:1.995
     const xx=lx*cr-ly*sr,yy=lx*sr+ly*cr

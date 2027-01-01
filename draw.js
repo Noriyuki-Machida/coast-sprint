@@ -160,7 +160,7 @@ function drawRace(r,count){
  const q=r.route.point
  const pitch=r.pitch*.19
  const horizon=H*((vertical?.383:.405)-pitch),base=H*(vertical?.756:controls?.795:.831)
- const fast=clamp(r.v/55,0,1)
+ const fast=clamp(r.v/speedLimit,0,1)
  const eye=7.25-fast*2.45
  const focus=Math.min(H*1.045,W*.89)*(eye/7.25)*(1-.08*fast-.055*r.glow)
  const cameraX=r.x*(vertical?.81:.705)+r.roll*1.3
@@ -168,8 +168,8 @@ function drawRace(r,count){
  ctx.save()
  if(r.flash>0){
   const zoom=1+r.flash*.14
-  ctx.translate((1-zoom)*W/2+Math.sin(r.time*145)*r.flash*Math.min(W*.055,r.crash?39:14),
-    (1-zoom)*H/2+(r.crash?Math.sin(r.time*88)*r.flash*23:0))
+  ctx.translate((1-zoom)*W/2+Math.sin(r.time*145)*r.flash*Math.min(W*.055,r.debris?39:14),
+    (1-zoom)*H/2+(r.debris?Math.sin(r.time*88)*r.flash*23:0))
   ctx.scale(zoom,zoom)
  }
  background(r,horizon)
@@ -265,7 +265,7 @@ function drawRace(r,count){
   const d=rival.s-r.s
   add(d,()=>{
    const p=project(d)
-   const yaw=(q(rival.s).bend*5+rival.side*1.7)+(rival.x-r.x)*-21/(d+eye)
+   const yaw=rival.yaw+(q(rival.s).bend*5+rival.side*1.7)+(rival.x-r.x)*-21/(d+eye)
    ctx.globalAlpha=clamp((d+2)/2,0,1)
    if(rival.power)for(const side of [-1,1])
     ellipse(ctx,p.x+p.u*(rival.x+side*.56),p.y,p.u*.22,p.u*.09,'#5ff7ffcc')
@@ -291,9 +291,12 @@ function drawRace(r,count){
   }
  }
  const scale=focus/eye
- if(r.crash)debris(r,playerX,base,scale,false)
+ if(r.debris){
+  debris(r,playerX,base,scale,false)
+  if(r.hitDepth>0)debris(r,playerX,base,scale,true)
+ }
  vehicleView(r,playerX,base,scale)
- if(r.crash)debris(r,playerX,base,scale,true)
+ if(r.debris && r.hitDepth<=0)debris(r,playerX,base,scale,true)
  if(r.off||r.flash>0){
   const left=r.x<0,grad=ctx.createLinearGradient(left?0:W,0,left?W*.2:W*.8,0)
   grad.addColorStop(0,'#ff4c2699');grad.addColorStop(1,'#ff4c2600');rect(0,0,W,H,grad)
@@ -302,13 +305,15 @@ function drawRace(r,count){
  drawHud(r,count)
 }
 function debris(r,x,y,scale,front){
- const age=spinDuration-r.crash
+ const age=debrisDuration-r.debris
+ x+=scale*r.hitSide
+ y-=scale*(r.hitDepth+2)*.29
  ctx.save()
  if(!front){
   for(let i=0;i<24;i++){
    const t=age-i*.031
    if(t<0||t>.86)continue
-   const dx=(Math.sin(i*4)*(.8+t*2.4)-r.spin*t*.9)*scale
+   const dx=(Math.sin(i*4)*(.8+t*2.4)-r.hitSide*t*.9)*scale
    const size=(.23+t*.86)*scale
    const py=y-(.17+t*(.74+.46*Math.sin(i)))*scale
    const g=ctx.createRadialGradient(x+dx,py,0,x+dx,py,size)
@@ -318,7 +323,7 @@ function debris(r,x,y,scale,front){
   }
  }else{
   ctx.lineCap='round'
-  for(let i=0;i<52;i++){
+  for(let i=0;i<32;i++){
    const t=age-(i%9)*.018
    if(t<0||t>.55)continue
    const vx=7*Math.sin(i*24.3),vy=1.6+4.6*Math.abs(Math.cos(i*3.7))
@@ -411,7 +416,7 @@ function drawHud(r,count){
  ctx.shadowColor='#081932bb';ctx.shadowBlur=7
  const mid=vertical?.32:.29
  const next=r.route.point(r.s+r.v*.95)
- if(count<0&&!r.crash&&!r.done&&r.v>next.pace+1){
+ if(count<0&&!r.done&&r.v>next.pace+1){
   const label='減速  '+Math.round(next.pace*3.6)+' km/h'
   rect(W/2-95*s,H*.185-23*s,190*s,33*s,'#bc281ce6')
   text(label,W/2,H*.185,18*s,'white','center','900')
@@ -425,11 +430,6 @@ function drawHud(r,count){
   }
  }else if(r.done){
   text('FINISH!',W/2,H*.33,Math.min(H*.125,W*.178),'#ffe12e')
- }else if(r.crash>0){
-  text('CRASH!',W/2,H*mid,Math.min(H*.093,W*.145),'#ff602d')
-  text('スピン中  ·  自動復帰',W/2,H*mid+28*s,18*s,'white','center','900')
- }else if(r.shield>0){
-  text('復帰  ·  接触保護中',W/2,H*mid,20*s,'#aff8ff','center','900')
  }else if(!r.throttle&&r.v<.4){
   text(controls?'「加速」を長押し':'↑ / W でアクセル',W/2,H*mid,24*s,'#ffe931','center','900')
  }else if(r.messageTime>0 && r.message==='壁に激突'){

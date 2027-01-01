@@ -3,20 +3,29 @@
 const machines = ['MF10  GT','T74  SPECIAL']
 const drivers = ['黒崎 隼人','一ノ瀬 葵','九条 沙耶','桜井 美咲']
 const lanes=[-2.7,2.6,-.6,3.6]
-const spinDuration=1.22
+const speedLimit=150/3.6
+const debrisDuration=.55
 const laps = 2
 const railX=7.54
 // Coast GT chassis data in SI units. Force limits and steering assist are
 // tuned for short runs with digital controls on a road-relative course.
 const chassis=[
  {halfLength:2.065,halfWidth:.806,mass:1120, wheelbase:2.330, cg:.390, front:.518, drag:.38, brake:16400,
-  drive:11900,top:55,grip:10.3,rack:.094},
+  drive:11900,top:speedLimit,grip:10.3,rack:.094},
  {halfLength:2,halfWidth:.819,mass:710, wheelbase:2.337, cg:.355, front:.450, drag:.34, brake:10400,
-  drive:8470,top:53.5,grip:10.8,rack:.077}
+  drive:8470,top:148/3.6,grip:10.8,rack:.077}
 ]
 const formatTime = t => {
  const n = Math.round(t*1000)
  return Math.floor(n/60000)+':'+String(Math.floor(n/1000)%60).padStart(2,'0')+'.'+String(n%1000).padStart(3,'0')
+}
+const forwardSpeed=r=>Math.sqrt(Math.max(0,r.v*r.v-r.side*r.side))
+function deflect(r,forward,weight,js,jx,turn,closing){
+ const along=Math.max(0,forward+weight*js)
+ r.side=clamp(r.side+weight*jx,-11.2,11.2)
+ r.v=Math.min(speedLimit,Math.hypot(along,r.side))
+ r.yawRate=clamp(r.yawRate+turn*Math.abs(weight)*22,-220,220)
+ if(r.id)r.stun=Math.max(r.stun,Math.min(.56,closing*.035))
 }
 class Race {
  constructor(course, model) {
@@ -33,11 +42,11 @@ class Race {
   this.car=chassis[model]
   this.frontLoad=this.car.front
   this.side=this.slip=0
-  this.scrape=this.wallTurn=this.wallDelay=0
+  this.scrape=this.yawRate=this.wallDelay=0
   this.yaw=0
   this.ax=0
   this.roll=this.pitch=this.rollRate=this.pitchRate=0
-  this.crash=this.crashes=this.shield=this.spin=this.spinYaw=0
+  this.debris=this.crashes=this.hitSide=0
   this.throttle=false
   this.time=0
   this.rank=drivers.length+1
@@ -45,7 +54,7 @@ class Race {
   this.flash=this.kick=this.bump=this.glow=this.messageTime=0
   this.rivals=drivers.map((name,i)=>({
    name,id:i+1,s:(drivers.length-i)*10,x:lanes[i],v:0,
-   max:[60.5,59.8,58.5,56.7][i],side:0,passed:false
+   car:chassis[(i+1)%2],max:40.4-i*.55,side:0,passed:false,yawRate:0,yaw:0,stun:0
   }))
   this.pads=[]
   const count=Math.round(this.length/260)
@@ -58,22 +67,49 @@ class Race {
   this.message=message
   this.messageTime=seconds
  }
- impact(sign){
-  if(this.shield>0)return
-  this.crashes++
-  this.crash=spinDuration
-  this.shield=spinDuration+1.05
-  this.bump=.72
-  this.flash=.32
-  this.spin=sign
-  this.spinYaw=this.yaw
-  this.scrape=this.wallTurn=0
-  this.v*=.38
-  this.side=sign*2.7
-  this.kick=this.glow=this.messageTime=0
-  this.power=this.throttle=false
-  this.rollRate=-sign*1.04
-  this.pitchRate=.84
+ // Coast GT contact simplified to the road axes. Resolve each nearby pair once.
+ contact(a,b){
+  const ds=b.s-a.s
+  if(Math.abs(ds)>4.14)return
+  const dx=b.x-a.x
+  const width=a.car.halfWidth+b.car.halfWidth-Math.abs(dx)
+  const length=a.car.halfLength+b.car.halfLength-Math.abs(ds)
+  if(width<=0||length<=0)return
+  const front=length<width
+  const ns=front?(ds<0?-1:1):0,nx=front?0:(dx<0?-1:1)
+  const wa=b.car.mass/(a.car.mass+b.car.mass),wb=1-wa
+  const push=Math.min(.45,Math.min(width,length)+.002)
+  if(front){
+   a.s=Math.max(0,a.s-ns*push*wa)
+   b.s=Math.max(0,b.s+ns*push*wb)
+  }else{
+   const la=railX-a.car.halfWidth,lb=railX-b.car.halfWidth
+   a.x=clamp(a.x-nx*push*wa,-la,la)
+   b.x=clamp(b.x+nx*push*wb,-lb,lb)
+  }
+  const av=forwardSpeed(a),bv=forwardSpeed(b)
+  const closing=(av-bv)*ns+(a.side-b.side)*nx
+  if(closing<=0)return
+  const impulse=1.13*closing
+  const friction=clamp((a.side-b.side)*ns-(av-bv)*nx,-.25*impulse,.25*impulse)
+  const js=ns*impulse-nx*friction,jx=nx*impulse+ns*friction
+  // Off-centre hits also apply a yaw moment at the shared contact point.
+  const turn=(ds*jx-dx*js)*.5
+  deflect(a,av,-wa,js,jx,-turn,closing)
+  deflect(b,bv,wb,js,jx,-turn,closing)
+  if(a!==this||closing<.7||this.bump>0)return
+  this.bump=.22
+  this.flash=Math.max(this.flash,Math.min(.22,closing*.016))
+  this.rollRate+=jx*wa*.065
+  this.pitchRate+=js*wa*.05
+  if(closing>8){
+   this.crashes++
+   this.hitSide=clamp(dx*.5,-.82,.82)
+   this.hitDepth=clamp(ds*.5,-2,2)
+   this.debris=debrisDuration
+   this.kick=this.glow=0
+   this.tell('接触',.55)
+  }
  }
  // Road-relative projection of the Coast GT hull onto the rail normal.
  // Only the normal component rebounds. Friction acts along the rail.
@@ -87,7 +123,7 @@ class Race {
   const normal=this.side*sign
   if(normal<=0)return
   const along=Math.sqrt(Math.max(0,this.v*this.v-normal*normal))
-  const hard=normal>8.5 && this.v>25 && !this.shield
+  const hard=normal>8.5 && this.v>25
   // The lateral speed cap is 11.2 m/s. Reserve large losses for a full slide.
   const slide=Math.max(0,(normal-5)/6.2)
   const loss=normal*(.18+.055*normal)+along*(.17*dt+.54*slide*slide)
@@ -100,7 +136,7 @@ class Race {
   this.rollRate+=sign*normal*.05
   // Front and rear corner strikes rotate the chassis in opposite directions.
   const end=sign*angle<-.04?-1:1
-  this.wallTurn=-sign*end*normal*normal*1.95
+  this.yawRate=-sign*end*normal*normal*1.95
   if(hard){
    this.crashes++
    this.kick=this.glow=0
@@ -122,13 +158,13 @@ class Race {
   const attack=clamp((-gap+8)/48,0,1)
   const lift=clamp((gap-14)/81,0,1)
   const burst=mod(r.s+93*i,363)<133 && Math.abs(curve)<1.3
-  let goal=r.max-Math.abs(curve)*(4.4+i*.23)+(burst?6:0)+attack*7.4-lift*3
-  goal=Math.min(goal,q(r.s+4).pace*(.90-.031*i+.112*attack+.032*i*attack*attack))*(1-.29*lift)
+  let goal=r.max-Math.abs(curve)*1.15+(burst?1.6:0)+attack*3.6-lift*2
+  goal=Math.min(speedLimit,goal,q(r.s+4).pace*(.95-.027*i+.12*attack+.032*i*attack*attack))*(1-.29*lift)
   let aim=lanes[i]+Math.sin(this.time*.69+i*2)*1.2+curve*.77
   let nearest=26
   for(let j=-1;j<this.rivals.length;j++){
    const other=j<0?this:this.rivals[j]
-   if(other===r||other.crash>0)continue
+   if(other===r)continue
    const dz=other.s-r.s,dx=r.x-other.x
    if(dz>0&&dz<nearest&&Math.abs(dx)<2.25){
     nearest=dz
@@ -138,87 +174,84 @@ class Race {
    }
   }
   r.brake=goal<r.v-3
-  r.power=burst&&!r.brake&&r.v>45
-  r.v+=clamp(goal-r.v,-9.4*dt,(4.65-i*.24+(burst?.55:0)+attack*.7)*dt)
+  r.power=burst&&!r.brake&&r.v>30
+  r.stun=Math.max(0,r.stun-dt)
+  const response=r.stun>0?.15:1
+  r.v+=response*clamp(goal-r.v,-9.4*dt,(4.65-i*.24+(burst?.55:0)+attack*.7)*dt)
   const want=clamp((clamp(aim,-4.65,4.65)-r.x)*2.1,-4.7,4.7)
-  r.side=mix(r.side,want,1-Math.exp(-dt*8))
-  r.x+=r.side*dt
-  r.s+=r.v*dt
+  r.side=clamp(mix(r.side,want,1-Math.exp(-dt*8*response)),-r.v,r.v)
+  r.yawRate*=Math.exp(-dt*5)
+  r.yaw=r.yaw*Math.exp(-dt*7)+r.yawRate*dt
+  const rail=railX-r.car.halfWidth
+  r.x=clamp(r.x+r.side*dt,-rail,rail)
+  if(Math.abs(r.x)>=rail && r.side*r.x>0){
+   r.v=Math.max(0,forwardSpeed(r)-Math.abs(r.side)*.65)
+   r.side*=-.08
+  }
+  r.s+=forwardSpeed(r)*dt
  }
  step(dt,dir,brake,boost,throttle=false) {
   if(this.done)return
-  const q=this.route.point, bend=q(this.s).bend
+  const q=this.route.point
   this.time+=dt
-  for(const k of ['bump','kick','flash','messageTime','shield','wallDelay'])this[k]=Math.max(0,this[k]-dt)
+  for(const k of ['bump','kick','flash','messageTime','debris','wallDelay'])this[k]=Math.max(0,this[k]-dt)
   this.scrape=Math.max(0,this.scrape-3*dt)
   const c=this.car, v=this.v
-  if(this.crash>0){
-   this.crash=Math.max(0,this.crash-dt)
-   const t=1-this.crash/spinDuration
-   this.yaw=this.spinYaw*(1-t)+this.spin*360*t*(2-t)
-   if(!this.crash)this.yaw=0
-   this.steer*=Math.exp(-dt*6)
-   this.v*=Math.exp(-dt*.74)
-   this.side*=Math.exp(-dt*2.3)
-   this.x=clamp(this.x+this.side*dt,-5.9,5.9)
-   this.frontLoad=mix(this.frontLoad,c.front,dt*6)
-   this.suspension(dt,0)
-   this.brake=false
-  }else{
-   this.steer=mix(this.steer,dir,1-Math.exp(-dt/c.rack))
-   this.throttle=throttle&&!brake
-   this.brake=brake
-   this.off=Math.abs(this.x)>5.56
-   const using=this.throttle && boost && this.fuel>0 && !this.off
-   this.power=(using||this.kick>0)&&this.throttle&&!this.off
-   this.fuel=clamp(this.fuel+(using?-27:boost?0:2.25)*dt,0,100)
-   this.glow=mix(this.glow,Number(this.power),1-Math.exp(-dt*8))
-   // Longitudinal forces. Lift-off always slows the car, including over a pad.
-   const cap=c.top+(this.power?17:0)
-   const slope=(q(this.s+5).y-q(this.s-5).y)/10
-   const drag=.5*1.225*1.65*c.drag*v*v/c.mass
-   const rolling=.24+9.81*slope
-   const engineBrake=this.throttle?0:1.24+.049*v
-   const drive=this.throttle && v<=cap ? c.drive/c.mass*.49*(1-.46*v/c.top)+(this.power?6:0) : 0
-   const resistance=drag+rolling+engineBrake+(this.off?.005*v*v:0)
-   const braking=brake?Math.max(0,11.6-resistance-(v>cap?5.4:0)):0
-   const scrub=Math.max(0,Math.abs(this.side)-5)*2.1
-   const ax=drive-scrub-braking-resistance-(v>cap?5.4:0)
-   this.v=clamp(v+ax*dt,0,Math.max(v,cap))
-   this.ax=(this.v-v)/dt
-   // Positive acceleration unloads the front. Suspension settles over ~0.2 s.
-   const transfer=clamp(this.ax*c.cg/(9.81*c.wheelbase),-.17,.14)
-   this.frontLoad=mix(this.frontLoad,c.front-transfer,1-Math.exp(-dt*9))
-   // Steering and braking share a grip budget. Route following cancels part
-   // of the centripetal demand so short key presses can steer a tight bend.
-   // Arcade ABS assist retains steering authority under heavy braking.
-   const reserve=brake?1.12:Math.sqrt(1-Math.min(.95,Math.abs(this.ax)/c.grip)**2)
-   const budget=c.grip*(this.off?.76:1)*reserve
-   const frontBite=1+1.12*(this.frontLoad-c.front)
-   const outward=q(this.s).curvature*v*v
-   // Assistance and lateral damping must also fit inside the tyre budget.
-   const requested=this.steer*14*frontBite*v*v/(v*v+65)
-   const damping=1.85+Math.max(0,18-v)*.32
-   const demand=requested+outward*(brake?.89:.64)-damping*this.side
-   const lateral=clamp(demand,-budget,budget)
-   const drift=clamp((Math.abs(this.side)-1)/4,0,1)
-   this.slip=drift*clamp((Math.max(Math.abs(outward),Math.abs(demand))-budget*.78)/4,0,1)
-   if(brake)this.side*=Math.exp(-dt*2.6)
-   const maxSide=Math.min(v*.48,11.2)
-   this.side=clamp(this.side+(lateral-outward)*dt,-maxSide,maxSide)
-   this.x+=this.side*dt
-   const heading=Math.atan2(this.side,Math.max(v,9))*180/Math.PI
-   const turnIn=this.steer*frontBite*10*Math.min(1,v/18)
-   this.wallTurn*=Math.exp(-dt*5)
-   const aiming=clamp(heading+turnIn,-28,28)
-   this.yaw=mix(this.yaw,aiming,1-Math.exp(-dt*9))+this.wallTurn*dt
-   this.suspension(dt,lateral)
-   this.barrier(dt)
-  }
+  this.steer=mix(this.steer,dir,1-Math.exp(-dt/c.rack))
+  this.throttle=throttle&&!brake
+  this.brake=brake
+  this.off=Math.abs(this.x)>5.56
+  const requestedBoost=boost && this.fuel>0
+  const boosted=this.throttle && !this.off && (requestedBoost||this.kick>0)
+  this.power=boosted && v<speedLimit-.04
+  const using=this.power && requestedBoost
+  this.fuel=clamp(this.fuel+(using?-27:boost?0:2.25)*dt,0,100)
+  this.glow=mix(this.glow,Number(this.power),1-Math.exp(-dt*8))
+  // Ease into the limiter. Boost shortens the run-up, never raises the ceiling.
+  const cap=boosted?speedLimit:c.top
+  const slope=(q(this.s+5).y-q(this.s-5).y)/10
+  const drag=.5*1.225*1.65*c.drag*v*v/c.mass
+  const rolling=.24+9.81*slope
+  const engineBrake=this.throttle?0:2.15+.086*v
+  const drive=this.throttle ? c.drive/c.mass*.49*(1-.42*v/c.top)+(this.power?6:0) : 0
+  const resistance=drag+rolling+engineBrake+(this.off?.005*v*v:0)
+  const braking=brake?Math.max(0,11.6-resistance):0
+  const scrub=Math.max(0,Math.abs(this.side)-5)*2.1
+  const ax=Math.min(drive-scrub-braking-resistance,(cap-v)*2)
+  this.v=clamp(v+ax*dt,0,speedLimit)
+  this.ax=(this.v-v)/dt
+  // Positive acceleration unloads the front. Suspension settles over ~0.2 s.
+  const transfer=clamp(this.ax*c.cg/(9.81*c.wheelbase),-.17,.14)
+  this.frontLoad=mix(this.frontLoad,c.front-transfer,1-Math.exp(-dt*9))
+  // Steering and braking share a grip budget. Route following cancels part
+  // of the centripetal demand so short key presses can steer a tight bend.
+  // Arcade ABS assist retains steering authority under heavy braking.
+  const reserve=brake?1.12:Math.sqrt(1-Math.min(.95,Math.abs(this.ax)/c.grip)**2)
+  const budget=c.grip*(this.off?.76:1)*reserve
+  const frontBite=1+1.12*(this.frontLoad-c.front)
+  const outward=q(this.s).curvature*v*v
+  // Assistance and lateral damping must also fit inside the tyre budget.
+  const requested=this.steer*14*frontBite*v*v/(v*v+65)
+  const damping=1.85+Math.max(0,18-v)*.32
+  const demand=requested+outward*(brake?.89:.64)-damping*this.side
+  const lateral=clamp(demand,-budget,budget)
+  const drift=clamp((Math.abs(this.side)-1)/4,0,1)
+  this.slip=drift*clamp((Math.max(Math.abs(outward),Math.abs(demand))-budget*.78)/4,0,1)
+  if(brake)this.side*=Math.exp(-dt*2.6)
+  const maxSide=Math.min(this.v*.48,11.2)
+  this.side=clamp(this.side+(lateral-outward)*dt,-maxSide,maxSide)
+  this.x+=this.side*dt
+  const heading=Math.atan2(this.side,Math.max(v,9))*180/Math.PI
+  const turnIn=this.steer*frontBite*10*Math.min(1,v/18)
+  this.yawRate*=Math.exp(-dt*5)
+  const aiming=clamp(heading+turnIn,-28,28)
+  this.yaw=mix(this.yaw,aiming,1-Math.exp(-dt*9))+this.yawRate*dt
+  this.suspension(dt,lateral)
+  this.barrier(dt)
   const old=this.s
-  const forward=Math.sqrt(Math.max(0,this.v*this.v-this.side*this.side))
+  const forward=forwardSpeed(this)
   this.s+=forward*dt
-  for(const pad of this.pads)if(!this.crash && !pad.used && old<=pad.s && this.s>pad.s && Math.abs(this.x-pad.x)<1.63){
+  for(const pad of this.pads)if(!pad.used && old<=pad.s && this.s>pad.s && Math.abs(this.x-pad.x)<1.63){
    pad.used=true
    this.fuel=Math.min(100,this.fuel+28)
    this.kick=1.05
@@ -226,29 +259,20 @@ class Race {
   }
   for(const [i,r] of this.rivals.entries()){
    this.opponent(r,i,dt,q)
-   const gap=r.s-this.s
-   if(r.s>=this.finish){
-    if(!r.time)r.time=this.time-(r.s-this.finish)/r.v
-    continue
+  }
+  for(let i=0;i<this.rivals.length;i++){
+   const r=this.rivals[i]
+   if(r.time)continue
+   if(this.s<this.finish && r.s<this.finish)this.contact(this,r)
+   for(let j=0;j<i;j++){
+    const other=this.rivals[j]
+    if(!other.time && r.s<this.finish && other.s<this.finish)this.contact(other,r)
    }
-   if(!this.shield && Math.abs(gap)<3.95 && Math.abs(r.x-this.x)<1.82){
-    const side=this.x>r.x?1:-1
-    const rearEnd=gap>2.9 && this.v-r.v>10 && Math.abs(this.x-r.x)<1.42
-    const sideHit=gap>-.75 && gap<3 && -this.side*side>5.4 && (r.side-this.side)*side>7
-    if(this.v>27 && (rearEnd||sideHit)){
-     this.impact(side)
-     r.v*=.93
-     continue
-    }
-    if(!this.bump && gap>1 && this.v>r.v+1){
-     this.v=Math.max(r.v*.9,this.v*(this.power?.92:.78))
-     this.bump=.5
-     this.flash=.15
-    }
-    const shift=(1.88-Math.abs(this.x-r.x))*.52
-    if(this.side*side<0)this.side*=.32
-    r.x=clamp(r.x-side*shift,-5.1,5.1)
-    this.x=clamp(this.x+side*shift,-5.45,5.45)
+  }
+  for(const r of this.rivals){
+   if(r.s>=this.finish){
+    if(!r.time)r.time=this.time-(r.s-this.finish)/Math.max(1,forwardSpeed(r))
+    continue
    }
    if(!r.passed&&r.s<this.s){
     r.passed=true

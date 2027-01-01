@@ -18,7 +18,7 @@ for (let track=0; track<4; track++) for(let car=0; car<2; car++){
    dir=Math.abs(error)>.46?Math.sign(error):0
   }
   r.step(1/120,dir,false,r.fuel>70||n%575<135,true)
-  assert.ok(Math.abs(r.x)<=7.54-r.car.halfWidth+1e-6 && r.v>=0 && r.v<=72.01)
+  assert.ok(Math.abs(r.x)<=7.54-r.car.halfWidth+1e-6 && r.v>=0 && r.v<=150/3.6 && r.rivals.every(c=>c.v>=0 && c.v<=150/3.6 && Number.isFinite(c.yaw)))
   assert.ok(r.fuel>=0 && r.fuel<=100 && r.rank>=1 && r.rank<=5)
  }
  assert.ok(r.done && r.lap===2 && r.s===r.finish)
@@ -60,6 +60,17 @@ for(const model of [0,1]){
  assert.ok(gas.v>40 && 40>coast.v && coast.v>brake.v && brake.v>0)
  assert.ok(gas.frontLoad<coast.frontLoad && coast.frontLoad<brake.frontLoad)
  console.log('144 km/h after 1s, gas / lift / brake:',[gas,coast,brake].map(r=>(r.v*3.6).toFixed(1)))
+ assert.ok(coast.v*3.6<125 && coast.v*3.6>113)
+ const flat=new Race(0,model)
+ flat.rivals=[]
+ flat.pads=[]
+ flat.route={point:()=>({bend:0,curvature:0,y:0})}
+ advance(flat,20,true)
+ assert.ok(flat.v*3.6>=147.9 && flat.v*3.6<=150)
+ flat.kick=1
+ advance(flat,3,true,false,0,true)
+ assert.ok(flat.v*3.6>=149.5 && flat.v*3.6<=150)
+ console.log('Boost limit km/h',flat.v*3.6)
  advance(brake,5,true,true)
  assert.equal(brake.v,0)
  const held=new Race(0,model),lift=new Race(0,model)
@@ -85,7 +96,7 @@ for(const car of [0,1]){
  const r=new Race(0,car)
  r.rivals=[]
  r.route={point:()=>({bend:0,curvature:0,y:0})}
- r.v=44
+ r.v=40
  let previous=0,largest=0
  for(let i=0;i<54;i++){
   r.step(tick,1,false,false,true)
@@ -107,49 +118,63 @@ for(const model of [0,1])for(const sign of [-1,1]){
   r.step(tick,0,false,false,true)
   return r
  }
- const graze=atWall(49,1.2),bump=atWall(49,5),hard=atWall(49,11)
- assert.ok(graze.v>48 && graze.v>bump.v && bump.v>hard.v)
+ const graze=atWall(41,1.2),bump=atWall(41,5),hard=atWall(41,11)
+ assert.ok(graze.v>40 && graze.v>bump.v && bump.v>hard.v)
  assert.ok(graze.side*sign<0 && Math.abs(graze.side)<.11)
  assert.ok(!graze.crashes && !bump.crashes && hard.crashes===1)
- assert.ok(!hard.crash && hard.throttle && !hard.shield)
- assert.ok(atWall(40,6,12).wallTurn*sign<0 && atWall(40,6,-12).wallTurn*sign>0)
+ assert.ok(hard.throttle && !hard.brake)
+ assert.ok(atWall(40,6,12).yawRate*sign<0 && atWall(40,6,-12).yawRate*sign>0)
  assert.ok(!atWall(14,6).crashes)
- for(let i=0;i<90;i++)hard.step(tick,-sign,true,false)
- assert.ok(hard.brake && Math.abs(hard.x)<5.6 && hard.v<33 && hard.crashes===1)
+ for(let i=0;i<60;i++)hard.step(tick,-sign,true,false)
+ assert.ok(hard.brake && hard.v<15 && hard.steer*sign<0)
+ for(let i=0;i<60;i++)hard.step(tick,-sign,false,false,true)
+ assert.ok(hard.throttle && Math.abs(hard.x)<5.6 && hard.v<33 && hard.crashes===1)
  for(let i=0;i<240;i++)graze.step(tick,sign,false,false,true)
- assert.ok(!graze.crashes && graze.v<43 && graze.v>20)
+ assert.ok(!graze.crashes && graze.v<39 && graze.v>20)
 }
 console.log('OK: both rails, glancing blow, sustained rub, front/rear, hard hit and immediate controls')
-const hit=new Race(0,0)
-hit.v=48
-hit.rivals=[{...hit.rivals[0],s:4,v:30,x:0}]
-hit.step(tick,0,false,false,true)
-assert.ok(hit.crashes===1 && hit.crash>1 && hit.v<20 && !hit.power)
-for(let n=0;n<56;n++)hit.step(tick,1,false,true,true)
-assert.ok(Math.abs(hit.yaw)>120 && !hit.throttle && !hit.power)
-for(let n=0;n<100;n++)hit.step(tick,0,false,false,true)
-assert.ok(hit.crashes===1 && hit.shield>0 && !hit.crash && hit.throttle && Math.abs(hit.x)<5.55)
-const recoverySpeed=hit.v
-for(let n=0;n<135;n++)hit.step(tick,0,false,false,true)
-assert.ok(hit.shield===0 && hit.v>recoverySpeed)
-function contact(gap,speed,side=0,lane=0,otherSide=0){
- const r=new Race(0,1)
- r.v=50;r.side=side
- r.rivals=[{...r.rivals[0],s:gap,v:speed,x:lane,side:otherSide}]
+function pair(v,speed,gap,lane,side=0,otherSide=0){
+ const r=new Race(0,0)
+ r.s=50
+ r.v=v;r.side=side
+ const other=r.rivals[0]
+ r.rivals=[other]
+ Object.assign(other,{s:r.s+gap,v:speed,x:lane,side:otherSide})
  r.step(tick,0,false,false,true)
- return r.crashes
+ return [r,other]
 }
-assert.equal(contact(4,32),1)
-assert.equal(contact(3.9,47),0)
-assert.equal(contact(-3.85,66),0)
-assert.equal(contact(1,48,8,1.7,-1),1)
+const [hit,target]=pair(40,22,4.12,.55)
+assert.ok(hit.crashes===1 && hit.v>25 && hit.v<39 && target.v>30 && target.v<=150/3.6)
+assert.ok(hit.yawRate && target.yawRate && hit.throttle)
+console.log('Rear end km/h: 144 / 79.2 →',hit.v*3.6,target.v*3.6)
+hit.step(tick,-1,true,false,true)
+assert.ok(hit.brake && hit.steer<0 && hit.ax<-10 && target.yaw!==0)
+for(let n=0;n<120;n++){
+ hit.step(tick,0,false,false,true)
+ assert.ok(Math.abs(hit.yaw)<45 && Math.abs(target.yaw)<45 && hit.throttle)
+}
+assert.equal(hit.crashes,1)
+const [light,near]=pair(35,33,4.06,0)
+assert.ok(!light.crashes && light.v>33 && near.v>33)
+const [back,behind]=pair(22,39,-4.14,0)
+assert.ok(back.v>22 && behind.v<39)
+const [side,adjacent]=pair(34,34,1,1.66,8,-2)
+assert.ok(side.side<7 && adjacent.side>2 && side.yawRate && adjacent.yawRate)
+const [apart,away]=pair(20,29,3.95,0)
+assert.ok(apart.v<21 && away.v>28 && !apart.crashes)
+const pack=new Race(0,0)
+const [a,b]=pack.rivals
+Object.assign(a,{s:91,x:2,v:39})
+Object.assign(b,{s:95,x:2,v:24})
+pack.step(tick,0,false,false,true)
+assert.ok(a.v<38 && b.v>25 && !pack.crashes)
 const chase=new Race(0,0)
-chase.s=200;chase.v=49
+chase.s=200;chase.v=38
 const leader=chase.rivals[0]
-leader.s=160;leader.v=52
+leader.s=160;leader.v=40
 for(let n=0;n<160;n++)chase.step(tick,0,false,false,true)
 assert.ok(leader.v>0 && leader.s>160)
-console.log('OK: hard impact, sideswipe, minor contact, spin, recovery and pursuit')
+console.log('OK: hard impact, sideswipe, minor contact, mutual deflection, recovery and pursuit')
 
 for(const model of [0,1]){
  const trial=kmh=>{
@@ -157,13 +182,13 @@ for(const model of [0,1]){
   r.rivals=[]
   r.route={point:()=>({bend:.86,curvature:.01,y:0})}
   r.v=kmh/3.6
-  for(let n=0;n<150;n++)r.step(tick,1,false,false,true)
+  for(let n=0;n<210;n++)r.step(tick,1,false,false,true)
   return r
  }
- const fast=trial(190),slow=trial(100)
+ const fast=trial(150),slow=trial(100)
  assert.equal(fast.crashes,1)
  assert.equal(slow.crashes,0)
- console.log('100 m radius, 190 / 100 km/h crashes:',fast.crashes,slow.crashes)
+ console.log('100 m radius, 150 / 100 km/h crashes:',fast.crashes,slow.crashes)
 }
 
 for(const model of [0,1]){

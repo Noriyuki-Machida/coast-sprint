@@ -92,7 +92,7 @@ function motor(){
  if(!gain)return
  const volume=state==='run'&&sound&&!race.done?(race.power?.085:race.throttle?.056:.024):0
  const v=race?.v||0,t=audio.currentTime
- const moving=volume&&!race.crash?Math.min(1,Math.max(0,(v-4)/19)):0
+ const moving=volume?Math.min(1,Math.max(0,(v-4)/19)):0
  squeal.volume.setTargetAtTime(moving&&race.brake?.54*moving:0,t,.035)
  squeal.pitch.setTargetAtTime(950+v*12+43*Math.sin(t*37),t,.018)
  skid.volume.setTargetAtTime(moving?Math.max(race.slip*.39,race.scrape*.32)*moving:0,t,.055)
@@ -154,8 +154,8 @@ function help(){
  state='help'
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
  <p>5台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>赤い「減速」表示を目安にカーブの手前でブレーキをかけましょう。</p>
- <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホでは「加速」か「BOOST」を長押し。離すと減速します。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
- <p>壁をこすったらハンドルを戻し、浅く切って離れましょう。強い追突や車同士の横当たりでは<strong>スピン</strong>します。</p>
+ <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
+ <p>壁をこすったらハンドルを戻し、浅く切って離れましょう。接触すると両車が押し合います。接触後も操作できます。</p>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
 function begin(){
