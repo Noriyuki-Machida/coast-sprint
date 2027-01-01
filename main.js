@@ -25,6 +25,27 @@ function resetInput(){
  keys.clear();pointers.clear()
  document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))
 }
+// Two resonances of one looping noise source, with separate envelopes.
+let squeal,skid
+function tyreSounds(){
+ const buffer=audio.createBuffer(1,audio.sampleRate,audio.sampleRate)
+ const samples=buffer.getChannelData(0)
+ for(let i=0;i<samples.length;i++)samples[i]=2*Math.random()-1
+ const noise=audio.createBufferSource()
+ noise.buffer=buffer
+ noise.loop=true
+ function band(q){
+  const filter=audio.createBiquadFilter(),level=audio.createGain()
+  filter.type='bandpass'
+  filter.Q.value=q
+  level.gain.value=0
+  noise.connect(filter).connect(level).connect(audio.destination)
+  return {pitch:filter.frequency,volume:level.gain}
+ }
+ squeal=band(24)
+ skid=band(2.8)
+ noise.start()
+}
 function startAudio(){
  if(!sound)return
  try{
@@ -35,6 +56,7 @@ function startAudio(){
    gain=audio.createGain();gain.gain.value=0
    engine.connect(low).connect(gain).connect(audio.destination)
    engine.start()
+   tyreSounds()
   }
   if(audio.state!=='running')audio.resume().catch(()=>{})
  }catch{sound=false;updateSpeaker()}
@@ -70,6 +92,11 @@ function motor(){
  if(!gain)return
  const volume=state==='run'&&sound&&!race.done?(race.power?.085:race.throttle?.056:.024):0
  const v=race?.v||0,t=audio.currentTime
+ const moving=volume&&!race.crash?Math.min(1,Math.max(0,(v-4)/19)):0
+ squeal.volume.setTargetAtTime(moving&&race.brake?.54*moving:0,t,.035)
+ squeal.pitch.setTargetAtTime(950+v*12+43*Math.sin(t*37),t,.018)
+ skid.volume.setTargetAtTime(moving?race.slip*moving*.39:0,t,.055)
+ skid.pitch.setTargetAtTime(420+v*8+50*Math.sin(t*21),t,.035)
  gain.gain.setTargetAtTime(volume,t,.045)
  engine.frequency.setTargetAtTime(41+v*1.4+Math.min(13,v%14)*3+Math.sin(t*24)*1.2,t,.065)
  low.frequency.setTargetAtTime(140+v*(race?.throttle?6:3)+(race?.power?420:0),t,.08)

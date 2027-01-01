@@ -31,7 +31,7 @@ class Race {
   this.steer=0
   this.car=chassis[model]
   this.frontLoad=this.car.front
-  this.side=0
+  this.side=this.slip=0
   this.yaw=0
   this.ax=0
   this.roll=this.pitch=this.rollRate=this.pitchRate=0
@@ -86,10 +86,10 @@ class Race {
   const curve=q(r.s+20).bend
   // Bounded pace adjustment. Opponents negotiate bends and pass on track.
   const attack=clamp((-gap+8)/48,0,1)
-  const lift=clamp((gap-58)/125,0,1)
+  const lift=clamp((gap-14)/81,0,1)
   const burst=mod(r.s+93*i,363)<133 && Math.abs(curve)<1.3
   let goal=r.max-Math.abs(curve)*(4.4+i*.23)+(burst?6:0)+attack*7.4-lift*3
-  goal=Math.min(goal,q(r.s+4).pace*(.933-.032*i+.079*attack))
+  goal=Math.min(goal,q(r.s+4).pace*(.90-.031*i+.112*attack+.032*i*attack*attack))*(1-.29*lift)
   let aim=lanes[i]+Math.sin(this.time*.69+i*2)*1.2+curve*.77
   let nearest=26
   for(let j=-1;j<this.rivals.length;j++){
@@ -105,7 +105,7 @@ class Race {
   }
   r.brake=goal<r.v-3
   r.power=burst&&!r.brake&&r.v>45
-  r.v+=clamp(goal-r.v,-9.4*dt,(5.3-i*.28+(burst?1:0))*dt)
+  r.v+=clamp(goal-r.v,-9.4*dt,(4.65-i*.24+(burst?.55:0)+attack*.7)*dt)
   const want=clamp((clamp(aim,-4.65,4.65)-r.x)*2.1,-4.7,4.7)
   r.side=mix(r.side,want,1-Math.exp(-dt*8))
   r.x+=r.side*dt
@@ -146,7 +146,7 @@ class Race {
    const engineBrake=this.throttle?0:1.24+.049*v
    const drive=this.throttle && v<=cap ? c.drive/c.mass*.49*(1-.46*v/c.top)+(this.power?6:0) : 0
    const resistance=drag+rolling+engineBrake+(this.off?.009*v*v:0)
-   const braking=brake?Math.max(0,9.8-resistance-(v>cap?5.4:0)):0
+   const braking=brake?Math.max(0,11.6-resistance-(v>cap?5.4:0)):0
    const ax=drive-braking-resistance-(v>cap?5.4:0)
    this.v=clamp(v+ax*dt,0,Math.max(v,cap))
    this.ax=(this.v-v)/dt
@@ -155,13 +155,19 @@ class Race {
    this.frontLoad=mix(this.frontLoad,c.front-transfer,1-Math.exp(-dt*9))
    // Steering and braking share a grip budget. Route following cancels part
    // of the centripetal demand so short key presses can steer a tight bend.
-   const budget=c.grip*(this.off?.67:1)*Math.sqrt(1-Math.min(.95,Math.abs(this.ax)/c.grip)**2)
+   // Arcade ABS assist retains steering authority under heavy braking.
+   const reserve=brake?1.12:Math.sqrt(1-Math.min(.95,Math.abs(this.ax)/c.grip)**2)
+   const budget=c.grip*(this.off?.76:1)*reserve
    const frontBite=1+1.12*(this.frontLoad-c.front)
    const outward=q(this.s).curvature*v*v
    // Assistance and lateral damping must also fit inside the tyre budget.
    const requested=this.steer*14*frontBite*v*v/(v*v+65)
    const damping=1.85+Math.max(0,18-v)*.32
-   const lateral=clamp(requested+outward*.64-damping*this.side,-budget,budget)
+   const demand=requested+outward*(brake?.89:.64)-damping*this.side
+   const lateral=clamp(demand,-budget,budget)
+   const drift=clamp((Math.abs(this.side)-1)/4,0,1)
+   this.slip=drift*clamp((Math.max(Math.abs(outward),Math.abs(demand))-budget*.78)/4,0,1)
+   if(brake)this.side*=Math.exp(-dt*2.6)
    const maxSide=Math.min(v*.48,11.2)
    this.side=clamp(this.side+(lateral-outward)*dt,-maxSide,maxSide)
    this.x+=this.side*dt

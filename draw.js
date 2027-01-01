@@ -410,7 +410,7 @@ function drawHud(r,count){
  ctx.save()
  ctx.shadowColor='#081932bb';ctx.shadowBlur=7
  const mid=vertical?.32:.29
- const next=r.route.point(r.s+r.v*.55)
+ const next=r.route.point(r.s+r.v*.95)
  if(count<0&&!r.crash&&!r.done&&r.v>next.pace+1){
   const label='減速  '+Math.round(next.pace*3.6)+' km/h'
   rect(W/2-95*s,H*.185-23*s,190*s,33*s,'#bc281ce6')

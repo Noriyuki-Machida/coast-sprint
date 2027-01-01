@@ -142,3 +142,28 @@ for(const model of [0,1]){
  assert.equal(slow.crashes,0)
  console.log('100 m radius, 190 / 100 km/h crashes:',fast.crashes,slow.crashes)
 }
+
+for(const model of [0,1]){
+ const recover=brake=>{
+  const r=new Race(0,model)
+  r.rivals=[]
+  r.route={point:()=>({bend:.86,curvature:.01,y:0})}
+  r.v=39;r.side=-3;r.x=-2
+  for(let n=0;n<120;n++)r.step(tick,1,brake,false,!brake)
+  return r
+ }
+ const saved=recover(true)
+ assert.equal(saved.crashes,0)
+ assert.ok(Math.abs(saved.x)<4 && saved.v<28)
+ assert.equal(recover(false).crashes,1)
+ console.log('Recovered from 140 km/h slide, offset (m)',saved.x.toFixed(2))
+}
+const paceAt=gap=>{
+ const r=new Race(0,0),leader=r.rivals[0]
+ r.rivals=[leader]
+ leader.s=200;r.s=200-gap
+ leader.v=30
+ r.opponent(leader,0,1,()=>({bend:0,pace:34}))
+ return leader.v
+}
+assert.ok(paceAt(100)<paceAt(15)&&paceAt(15)<paceAt(-40))
