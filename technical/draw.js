@@ -208,7 +208,7 @@ function drawRace(r,count){
  const horizon=H*((vertical?.383:.405)-pitch),base=H*(vertical?.756:controls?.795:.831)
  const fast=clamp(r.v/speedLimit,0,1)
  const eye=6.45-fast*2.65
- const focus=Math.min(H*1.045,W*.89)*(eye/6.45)*(1-.08*fast-.055*r.glow)
+ const focus=Math.min(H*1.045,W*.89)*(eye/6.45)*(1-.08*fast)
  const cameraX=r.x*(vertical?.81:.705)+r.roll*1.3
  const here=r.route.sample(r.s)
  ctx.save()
@@ -336,20 +336,6 @@ function drawRace(r,count){
   }
   add(d,()=>gate(project(d),false))
  }
- for(const pad of r.pads){
-  const d=pad.s-r.s
-  if(pad.used||d>Math.min(end,220)||d< -3)continue
-  const patch=(color,...xy)=>{
-   const coords=[]
-   for(let i=0;i<xy.length;i+=2){
-    const p=project(d+xy[i],pad.x+xy[i+1])
-    coords.push(p.x,p.y)
-   }
-   poly(ctx,color,...coords)
-  }
-  patch('#00c7ff',-1,-1.55,6,-1.55,6,1.55,-1,1.55)
-  for(let j=0;j<6;j+=2)patch('#e3ffff',j,-1.33,j+1.7,0,j,1.33,j,.72,j+.92,0,j,-.72)
- }
  for(const rival of r.rivals){
   const d=rival.s-r.s+(r.field && rival.time ? Math.max(0,r.time-rival.time)*rival.v : 0)
   add(d,()=>{
@@ -357,8 +343,6 @@ function drawRace(r,count){
    if(p.depth<1)return
    const yaw=rival.yaw+frameAt(r.s+d).theta*57.3+(rival.x-r.x)*-21/(d+eye)
    ctx.globalAlpha=clamp((d+2)/2,0,1)
-   if(rival.power)for(const side of [-1,1])
-    ellipse(ctx,p.x+p.u*side*.56,p.y,p.u*.22,p.u*.09,'#5ff7ffcc')
    sprite(rival.id,yaw,p.x,p.y,p.u,rival.brake)
    if(rival.scrape>0 && rival.v>10 && d<65){
     const edge=p.x+p.u*rival.railSide*.88
@@ -375,18 +359,12 @@ function drawRace(r,count){
  obj.sort((a,b)=>b.d-a.d)
  for(const o of obj)o.paint()
  const playerX=W/2+(r.x-cameraX)*focus/eye
- const rush=Math.max(r.glow,.27*fast**3)
+ const rush=.27*fast**3
  if(rush>.02){
   for(let i=0;i<29;i++){
    const a=i*2.4,t=mod(r.s/31+i*.36,1),dx=Math.sin(a)*W,dy=Math.cos(a)*H
    const x=W*.5+dx*(.28+t*.52),y=horizon+dy*(.28+t*.52)
    poly(ctx,'rgba(220,252,255,'+(.48*t*rush)+')',x,y,x+dx*.13,y+dy*.13,x+dy*.003,y-dx*.003)
-  }
-  for(const side of [-1,1]){
-   let x=playerX+side*focus/eye*.68
-   const g=ctx.createLinearGradient(x,base-6,x,H)
-   g.addColorStop(0,'rgba(34,233,255,'+r.glow+')');g.addColorStop(1,'#00bfff00')
-   poly(ctx,g,x-15,base-7,x+15,base-7,x+side*80+40,H,x+side*80-40,H)
   }
  }
  const scale=focus/eye
@@ -484,15 +462,6 @@ function drawHud(r,count){
  ctx.shadowColor='#00132f';ctx.shadowBlur=5
  text(Math.round(r.v*3.6),compact?22:-65,-3,compact?43:65,'white','right')
  text('km/h',compact?30:-54,-5,compact?15:20,'white','left')
- ctx.restore()
- ctx.save()
- ctx.translate(compact?W/2-112*u:pad,vertical?H*.875:H-u*(compact?88:31))
- ctx.scale(u,u)
- text('BOOST',0,0,17,'#fff','left')
- for(let i=0;i<15;i++){
-  const x=71+i*10
-  poly(ctx,i<r.fuel*.15?(r.power?'#ffdf23':'#3deaff'):'#b3c5d35c',x,0,x+7.5,0,x+12,-15,x+4.5,-15)
- }
  ctx.restore()
  ctx.save()
  ctx.shadowColor='#081932bb';ctx.shadowBlur=7

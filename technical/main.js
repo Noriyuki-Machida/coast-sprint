@@ -90,7 +90,7 @@ function crashSound(){
 }
 function motor(){
  if(!gain)return
- const volume=state==='run'&&sound&&!race.done?(race.power?.085:race.throttle?.056:.024):0
+ const volume=state==='run'&&sound&&!race.done?(race.throttle?.056:.024):0
  const v=race?.v||0,t=audio.currentTime
  const moving=volume?Math.min(1,Math.max(0,(v-4)/19)):0
  squeal.volume.setTargetAtTime(moving&&race.brake?.54*race.pressure*moving:0,t,.035)
@@ -99,7 +99,7 @@ function motor(){
  skid.pitch.setTargetAtTime(420+(race?.scrape||0)*1100+v*8+50*Math.sin(t*21),t,.035)
  gain.gain.setTargetAtTime(volume,t,.045)
  engine.frequency.setTargetAtTime(41+v*1.4+Math.min(13,v%14)*3+Math.sin(t*24)*1.2,t,.065)
- low.frequency.setTargetAtTime(140+v*(race?.throttle?6:3)+(race?.power?420:0),t,.08)
+ low.frequency.setTargetAtTime(140+v*(race?.throttle?6:3),t,.08)
 }
 function updateSpeaker(){
  $('sound').querySelector('use').setAttribute('href',sound?'#speaker':'#silent')
@@ -155,16 +155,16 @@ function help(){
  state='help'
  dialog(`<div class="tag">HOW TO PLAY</div><h2>遊び方</h2>
  <p>初回はレベル4。通算2勝で1段階昇格。首位と2%以上の差か4位以下が2戦続くと1段階下がります。6%以上の差なら1戦で1段階、10%以上なら2段階下がります。レベルは1〜10で走行中は固定です。</p><p>5台で2周。<strong>↑ / W を長押しで加速</strong>します。<br>赤い「減速」表示を目安にカーブの手前でブレーキをかけましょう。</p>
- <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ、加速中にスペースでブースト（上限150km/h）</li><li>青いパネルと初回の追い抜きでゲージ回復。パネル通過後は加速中に約1秒のブーストがつきます。</li><li>スマホは左手で左右、右手で「加速」か「BOOST」を長押し。離すと減速し、「減速」でブレーキ。</li><li>初期設定のパッドは左スティックで操舵、RTで加速、LTで減速、Aでブースト、STARTで一時停止。タイトルの🎮で変更できます。</li><li>右上のマップをタップ、または M で一時停止して全体図を拡大。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
+ <ul><li>左右キー / A・D でハンドル操作</li><li>↓ / S でブレーキ</li><li>スマホは左手で左右、右手で「加速」を長押し。離すと減速し、「減速」でブレーキ。</li><li>初期設定のパッドは左スティックで操舵、RTで加速、LTで減速、STARTで一時停止。タイトルの🎮で変更できます。</li><li>右上のマップをタップ、または M で一時停止して全体図を拡大。</li><li>Esc / P で一時停止。ベストはコース・車種ごとにこのブラウザに保存します。</li></ul>
  <p>壁をこすったらハンドルを戻し、浅く切って離れましょう。接触すると両車が押し合います。接触後も操作できます。</p>
  <p><strong>MF10</strong> は最高速、<strong>T74</strong> は加速と旋回が得意。</p>`,[['閉じる',menu]])
 }
 // Two-lap leader times measured without player interference.
 const reference=[
- [201,190,182,172,164,159,156,152,149,146],
- [193,184,178,168,162,157,154,151,148,146],
- [126,120,115,109,105,101,99,97,95,93],
- [144,136,131,124,119,116,113,110,108,106]
+ [201,190,182,174,168,163,159,155,152,149],
+ [193,185,178,171,166,162,159,156,153,151],
+ [126,120,115,110,107,104,101,100,98,96],
+ [144,137,131,125,121,117,115,112,110,108]
 ]
 const progressKey=()=>'t10.'+course+'.'+model
 function progress(){
@@ -262,7 +262,7 @@ function finish(){
  [['もう一度走る',begin],['次のコース',()=>{select(1);begin()}],['タイトルへ',menu]])
 }
 // Standard Gamepad mapping. Poll independently so pause and the grid work too.
-const padInput={turn:0,gas:0,brake:0,boost:false}
+const padInput={turn:0,gas:0,brake:0}
 let lastButtons=0,padIndex=-1
 const defaultPad=[7,6,0,9,14,15,80]
 const buttonNames=['A / ×','B / ○','X / □','Y / △','LB / L1','RB / R1','LT / L2','RT / R2','Back / Share','Start / Options','L3','R3','十字 上','十字 下','十字 左','十字 右']
@@ -273,8 +273,9 @@ try{
 }catch{}
 $('padSetup').onclick=()=>{
  state='settings'
- const labels=['アクセル','ブレーキ','BOOST','一時停止','左','右','全開になる深さ']
+ const labels=['アクセル','ブレーキ',null,'一時停止','左','右','全開になる深さ']
  const rows=labels.map((name,i)=>{
+  if(name===null)return "" // Preserve the unused slot in saved controller mappings.
   const options=i===6?[40,50,60,70,80,90,100]:buttonNames
   return '<label class="padRow">'+name+'<select>'+options.map((item,j)=>{
    const value=i===6?item:j
@@ -286,9 +287,9 @@ $('padSetup').onclick=()=>{
  '<p>数値を下げると浅い押し込みで全開になります。</p><progress id="padMeter" max="1" value="0"></progress> <strong id="gasText">未接続</strong><p id="padError"></p>',[
  ['保存して戻る',()=>{
   const values=fields().map(el=>Number(el.value))
-  if(new Set(values.slice(0,6)).size!==6){$('padError').textContent='同じボタンが重複しています。';return}
-  config=values;put('padConfig',JSON.stringify(config));menu()
- }],['初期値に戻す',()=>fields().forEach((el,i)=>el.value=defaultPad[i])],['キャンセル',menu]])
+  if(new Set(values.slice(0,5)).size!==5){$('padError').textContent='同じボタンが重複しています。';return}
+  values.splice(2,0,config[2]);config=values;put('padConfig',JSON.stringify(config));menu()
+ }],['初期値に戻す',()=>fields().forEach((el,i)=>el.value=defaultPad[i<2?i:i+1])],['キャンセル',menu]])
 }
 const pedal=(pad,index,depth)=>clamp(((pad.buttons[index]?.value||0)-.035)/(depth-.035),0,1)
 function pollPad(){
@@ -297,7 +298,7 @@ function pollPad(){
  try{pads=navigator.getGamepads()}catch{return}
  const pad=pads[padIndex]||Array.from(pads).find(p=>p?.mapping==='standard')
  if(!pad||document.hidden){
-  Object.assign(padInput,{turn:0,gas:0,brake:0,boost:false})
+  Object.assign(padInput,{turn:0,gas:0,brake:0})
   if(state==='settings'){$('gasText').textContent='未接続';$('padMeter').value=0}
   if(padIndex>=0&&state==='run')pause()
   padIndex=-1;lastButtons=0
@@ -309,14 +310,13 @@ function pollPad(){
  padInput.turn=Number(!!pressed(config[5]))-Number(!!pressed(config[4]))||analog(pad.axes[0]||0)
  padInput.gas=pedal(pad,config[0],config[6]/100)
  padInput.brake=pedal(pad,config[1],1)
- padInput.boost=!!pressed(config[2])
  let bits=0
  for(let i=0;i<16;i++)if(pressed(i))bits|=1<<i
  const edge=bits&~lastButtons
  lastButtons=bits
  if(state==='settings'){
   const fields=$('content').querySelectorAll('select')
-  const value=pedal(pad,+fields[0].value,+fields[6].value/100)
+  const value=pedal(pad,+fields[0].value,+fields[5].value/100)
   $('padMeter').value=value
   $('gasText').textContent=Math.round(value*100)+'%'
   return
@@ -372,11 +372,9 @@ function loop(now){
   }
   if(prev>0)beep(960,.32)
   const dir=Number(held('ArrowRight')||held('KeyD'))-Number(held('ArrowLeft')||held('KeyA'))
-  const kick=race.kick,bump=race.bump,crashes=race.crashes
-  // Touch BOOST is also a gas pedal, leaving the other thumb free to steer.
-  const throttle=held('ArrowUp')||held('KeyW')||[...pointers.values()].includes('Space')
-  race.step(dt,dir||padInput.turn,held('ArrowDown')||held('KeyS')||padInput.brake,held('Space')||padInput.boost,throttle||padInput.gas)
-  if(!kick&&race.kick)beep(860,.22)
+  const bump=race.bump,crashes=race.crashes
+  const throttle=held('ArrowUp')||held('KeyW')
+  race.step(dt,dir||padInput.turn,held('ArrowDown')||held('KeyS')||padInput.brake,throttle||padInput.gas)
   if(crashes!==race.crashes)crashSound()
   else if(!bump&&race.bump)beep(85,.16)
   if(race.done){beep(1040,.4);resetInput()}
@@ -418,7 +416,7 @@ for(const b of document.querySelectorAll('[data-key]')){
 addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey)return
  if(state==='run'){
-  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Space','Enter','Escape','KeyP'].includes(e.code))e.preventDefault()
+  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Enter','Escape','KeyP'].includes(e.code))e.preventDefault()
   if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat){pause();return}
   keys.add(e.code)
  }else if(!e.repeat&&state==='pause'&&e.code==='KeyP')resume()

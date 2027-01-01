@@ -66,10 +66,8 @@ class Race {
   this.pressure=0
   this.time=0
   this.rank=drivers.length+1
-  this.fuel=68
-  this.flash=this.kick=this.bump=this.glow=this.messageTime=0
+  this.flash=this.bump=this.messageTime=0
   this.id=id
-  this.passes=new Set()
   this.rivals=id?[]:drivers.map((name,i)=>{
    const r=new Race(course,(i+1)%2,i+1,level)
    r.name=name
@@ -79,15 +77,7 @@ class Race {
    return r
   })
   this.field=id?null:[this,...this.rivals]
-  this.behind=new Set()
-  if(!id)for(const a of this.field)for(const b of this.field)if(b.s>a.s)a.behind.add(b.id)
   this.tick=0
-  this.pads=[]
-  const count=Math.round(this.length/260)
-  for(let k=0;k<laps;k++)
-   for(let j=0;j<count;j++)this.pads.push({
-    s:(k+(j+.63)/count)*this.length,x:[-2.8,2.8,0,3,-3,0,2.6,-2.6][j],used:false
-   })
  }
  tell(message,seconds=1) {
   this.message=message
@@ -137,7 +127,6 @@ class Race {
    this.hitSide=clamp(dx*.5,-.82,.82)
    this.hitDepth=clamp(ds*.5,-2,2)
    this.debris=debrisDuration
-   this.kick=this.glow=0
    this.tell('接触',.55)
   }
  }
@@ -170,7 +159,6 @@ class Race {
   this.yawRate=-sign*end*normal*normal*1.95
   if(hard){
    this.crashes++
-   this.kick=this.glow=0
    this.tell('壁に激突',.65)
   }
  }
@@ -195,7 +183,6 @@ class Race {
   const intent=factor+[0,.007,.009,-.005][i]+rhythm*.021
   let target=Math.min(road.pace*intent,speedLimit*Math.min(1,intent+.08))
   let line=lanes[i]*.35+clamp(road.curvature*115,-2,2)
-  const pad=this.pads.find(p=>!p.used && p.s>this.s)
   let front=null,nearest=36,beside=false
   for(const other of field){
    if(other===this||other.s>=this.finish)continue
@@ -203,7 +190,6 @@ class Race {
    if(Math.abs(gap)<6)beside=true
    if(gap>0 && gap<nearest && Math.abs(this.x-other.x)<2.3){front=other;nearest=gap}
   }
-  if(!beside && nearest>25 && pad && pad.s-this.s<48 && road.pace>34 && this.fuel<62)line=pad.x
   if(front){
    const dx=this.x-front.x
    const closing=this.v-front.v
@@ -231,14 +217,11 @@ class Race {
   this.wheel=clamp((err*3.6-this.side*2.1+turn*.39)/14,-1,1)
   this.stop=this.v>target+.6
   this.gas=this.v<target
-  // Lower levels save boost for longer straights. No position-based assistance.
-  const reserve=[101,101,101,90,75,60,45,30,15,0][this.level-1]
-  this.turbo=this.fuel>reserve && this.s>330 && this.gas && target>this.v+3 && this.v<37 && Math.abs(turn)<5 && Math.abs(err)<2.8
  }
- drive(dt,dir,brake,boost,throttle){
+ drive(dt,dir,brake,throttle){
   const q=this.route.point
 
-  for(const k of ['bump','kick','flash','messageTime','debris','wallDelay'])this[k]=Math.max(0,this[k]-dt)
+  for(const k of ['bump','flash','messageTime','debris','wallDelay'])this[k]=Math.max(0,this[k]-dt)
   this.scrape=Math.max(0,this.scrape-3*dt)
   const c=this.car, v=this.v
   this.steer=mix(this.steer,dir,1-Math.exp(-dt/(dir===0?.056:c.rack)))
@@ -249,21 +232,14 @@ class Race {
   const pedal=Number(brake)
   this.pressure=brake?mix(Math.max(this.pressure,.28*pedal),pedal,1-Math.exp(-dt*5)):0
   this.off=Math.abs(this.x)>5.56
-  const requestedBoost=boost && this.fuel>0
-  const boosted=this.throttle && !this.off && (requestedBoost||this.kick>0)
-  this.power=boosted && v<speedLimit-.04
-  const using=this.power && requestedBoost
-  this.fuel=clamp(this.fuel+(using?-27:boost?0:2.25)*dt,0,100)
-  this.glow=mix(this.glow,Number(this.power),1-Math.exp(-dt*8))
-  // Ease into the limiter. Boost shortens the run-up, never raises the ceiling.
-  const cap=boosted?speedLimit:c.top
+  const cap=c.top
   const slope=(q(this.s+5).y-q(this.s-5).y)/10
   const drag=.5*1.225*1.65*c.drag*v*v/c.mass
   const rolling=.24+9.81*slope
   // Lift acts as light braking. Fade the extra drag near walking speed.
   const liftBrake=(1-gas)**2*(1.35+.051*v+2.15*Math.min(1,v/12))*(gas?Math.min(1,v/9):1)
   const pull=pullAt(v*3.6)*(this.model?1.035:1)
-  const drive=gas*(pull+drag+.24+(this.power?(requestedBoost?2.4:1.2):0))
+  const drive=gas*(pull+drag+.24)
   const resistance=drag+rolling+liftBrake+(this.off?.005*v*v:0)
   const braking=this.pressure*Math.max(0,13.5-resistance)
   const scrub=Math.max(0,Math.abs(this.side)-5)*2.1
@@ -319,25 +295,18 @@ class Race {
   this.yaw=mix(this.yaw,aiming,1-Math.exp(-dt*9))+this.yawRate*dt
   this.suspension(dt,lateral*(1-settle))
   this.barrier(dt)
-  const old=this.s
   const forward=forwardSpeed(this)
   this.s+=forward*dt
-  for(const pad of this.pads)if(!pad.used && old<=pad.s && this.s>pad.s && Math.abs(this.x-pad.x)<1.63){
-   pad.used=true
-   this.fuel=Math.min(100,this.fuel+28)
-   this.kick=1.05
-   this.tell('BOOST +28')
-  }
   return forward
  }
- step(dt,dir,brake,boost,throttle=false){
+ step(dt,dir,brake,throttle=false){
   if(this.done)return
   this.time+=dt
   if(this.tick++%6===0)for(const r of this.rivals)if(!r.time)r.decide(this.field)
-  const forward=this.drive(dt,dir,brake,boost,throttle)
+  const forward=this.drive(dt,dir,brake,throttle)
   for(const r of this.rivals){
    if(r.time)continue
-   const speed=r.drive(dt,r.wheel,r.stop,r.turbo,r.gas)
+   const speed=r.drive(dt,r.wheel,r.stop,r.gas)
    if(r.s>=this.finish)r.time=this.time-(r.s-this.finish)/Math.max(1,speed)
   }
   for(let i=0;i<this.field.length;i++){
@@ -347,13 +316,6 @@ class Race {
     const b=this.field[j]
     if(b.s<this.finish)this.contact(a,b)
    }
-  }
-  for(const a of this.field)for(const b of this.field){
-   if(a.s<b.s)a.behind.add(b.id)
-   if(a===b||a.s<=b.s||a.passes.has(b.id)||!a.behind.has(b.id))continue
-   a.passes.add(b.id)
-   a.fuel=Math.min(100,a.fuel+12)
-   if(!a.kick)a.tell('PASS +12',.72)
   }
   this.rank=1+this.rivals.filter(r=>r.s>this.s).length
   if(this.s>=this.finish){

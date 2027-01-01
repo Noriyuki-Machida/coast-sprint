@@ -50,7 +50,6 @@ dialog::backdrop{background:#03132988;backdrop-filter:blur(6px)}
 #touch div{display:flex;gap:2vw;align-items:center}
 #touch button{width:clamp(54px,15vw,90px);aspect-ratio:1;height:auto;touch-action:none;font-size:clamp(14px,2.35vw,21px);border:1px solid white}
 #touch svg{width:48%;height:48%}
-#touch [data-key=Space]{background:#ffdb29;color:#071637;font:bold clamp(12px,1.75vw,18px) Arial}
 #touch [data-key=ArrowUp]{background:#087a62e8;border:2px solid #8efed1}
 #touch button[data-key].down{scale:.94;background:#00b7fa}
 @media(orientation:landscape){#touch button{width:min(10.5vw,20vh,90px)}#touch div{gap:1.3vw}}
