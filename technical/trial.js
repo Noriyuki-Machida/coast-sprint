@@ -229,7 +229,9 @@ class Race {
   const gas=brake?0:Number(throttle)
   this.throttle=gas>0
   this.brake=brake>0
-  this.pressure=brake?mix(this.pressure,Number(brake),1-Math.exp(-dt*3.7)):0
+  // Give taps immediate bite, then build pressure over a sustained press.
+  const pedal=Number(brake)
+  this.pressure=brake?mix(Math.max(this.pressure,.28*pedal),pedal,1-Math.exp(-dt*5)):0
   this.off=Math.abs(this.x)>5.56
   const requestedBoost=boost && this.fuel>0
   const boosted=this.throttle && !this.off && (requestedBoost||this.kick>0)
@@ -242,10 +244,11 @@ class Race {
   const slope=(q(this.s+5).y-q(this.s-5).y)/10
   const drag=.5*1.225*1.65*c.drag*v*v/c.mass
   const rolling=.24+9.81*slope
-  const engineBrake=(1-gas)**2*(1.35+.051*v)*(gas?Math.min(1,v/9):1)
+  // Lift acts as light braking. Fade the extra drag near walking speed.
+  const liftBrake=(1-gas)**2*(1.35+.051*v+2.15*Math.min(1,v/12))*(gas?Math.min(1,v/9):1)
   const drive=gas*(c.drive/c.mass*.49*(1-.42*v/c.top)+(this.power?6:0))
-  const resistance=drag+rolling+engineBrake+(this.off?.005*v*v:0)
-  const braking=this.pressure*Math.max(0,7.15-resistance)
+  const resistance=drag+rolling+liftBrake+(this.off?.005*v*v:0)
+  const braking=this.pressure*Math.max(0,13.5-resistance)
   const scrub=Math.max(0,Math.abs(this.side)-5)*2.1
   const ax=Math.min(drive-scrub-braking-resistance,(cap-v)*2)
   this.v=clamp(v+ax*dt,0,speedLimit)
