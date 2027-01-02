@@ -93,3 +93,23 @@ dialog:has(.lineup){width:min(94vw,760px);touch-action:pan-y}
 #intro b{display:block;margin:.23em 0;font-size:clamp(17px,3vw,26px)}
 #intro p{font-weight:700;font-size:clamp(14px,2.2vw,20px);line-height:1.55}
 #intro[hidden]{display:none}
+nav #share{display:flex;gap:.38em;padding:0 .82em;width:auto;border-radius:2em;font-size:clamp(14px,1.3vw,20px);height:2.65em}
+#links,#panel{touch-action:pan-y}
+#links{text-align:center;padding:18px}
+#links h2{margin:0 0 6px;font-size:1.3em}
+#links img{display:block;margin:12px auto;width:min(56vw,32vh,228px);border-radius:8px;image-rendering:pixelated}
+#gameUrl{display:block;color:#acf2ff;overflow-wrap:anywhere;font:14px/1.4 monospace;user-select:text}
+#links .primary{display:block;width:100%;margin:14px auto 6px;font-size:1em}
+#sendLink,#closeLink{padding:.6em 1em}
+#notice{font-size:13px;color:var(--gold);min-height:1.3em}
+#panel:has(.victory){border-color:#ffdc61;background:radial-gradient(ellipse at top,#275b8c,#071831 66%)}
+#content:has(.victory){padding:16px;font-size:clamp(13px,1.85vh,16px)}
+.victory{position:relative;isolation:isolate}
+.victory small{font:bold 11px Arial;letter-spacing:.18em}
+#content .victory h2{font:italic 1000 min(14vw,7vh,60px)/1 Arial;letter-spacing:-.06em;color:#ffdf53;text-shadow:0 3px #b2600a,0 6px #051930;margin:4px 0}
+.victory:before{content:"";position:absolute;top:48%;left:0;right:0;height:24px;background:repeating-conic-gradient(#fff 0 25%,#091935 0 50%) 0 0/24px 24px;opacity:.36;transform:skewY(-4deg);z-index:-1}
+#champion{display:block;width:min(59vw,28vh,230px);margin:0 auto}
+#content:has(.victory) .place{display:none}
+#content:has(.victory) .primary{margin-top:.65em}
+@media(max-width:540px){.brand span{display:none}nav{gap:5px}nav button{font-size:15px}nav #share{padding:0 .65em;font-size:13px}}
+@media(max-width:390px){.brand{font-size:12px}.brand img{display:none}}

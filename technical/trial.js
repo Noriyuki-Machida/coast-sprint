@@ -299,6 +299,18 @@ class Race {
   this.s+=forward*dt
   return forward
  }
+ // Visual run-out only. Finish order and recorded times stay locked.
+ coast(dt){
+  this.after=(this.after||0)+dt
+  for(const car of this.field){
+   car.v*=Math.exp(-.21*dt)
+   car.s+=car.v*dt
+   car.x*=Math.exp(-.28*dt)
+   car.throttle=car.brake=car.off=false
+   for(const k of ['side','steer','yaw','pitch','roll','slip','scrape'])car[k]*=Math.exp(-5*dt)
+   car.debris=car.flash=0
+  }
+ }
  step(dt,dir,brake,throttle=false){
   if(this.done)return
   this.time+=dt

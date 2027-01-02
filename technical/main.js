@@ -136,11 +136,11 @@ function ui(){
  const home=state==='menu'||state==='settings'||state==='help'||state==='load'||state==='grid'
  $('home').hidden=!home
  $('screen').hidden=home
- $('padSetup').hidden=$('help').hidden=$('sound').hidden= !home
+ $('share').hidden=$('padSetup').hidden=$('help').hidden=$('sound').hidden= !home
  $('full').hidden=!home || !document.fullscreenEnabled
- $('pause').hidden=state!=='run'
+ $('pause').hidden=state!=='run'||race.done
  $('intro').hidden=state!=='run'||count<=3
- $('touch').hidden=state!=='run'||!controls
+ $('touch').hidden=state!=='run'||race.done||!controls
  motor()
 }
 function dialog(html,buttons){
@@ -240,7 +240,7 @@ function launch(intro=false){
  frame=requestAnimationFrame(loop)
 }
 function pause(){
- if(state!=='run')return
+ if(state!=='run'||race.done)return
  state='pause'
  cancelAnimationFrame(frame);resetInput();ui()
  dialog(`<div class="tag">PAUSE</div><h2>一時停止</h2><p>${tracks[course].name}　${machines[model]}<br>${race.rank} 位　 /　${formatTime(race.time)}</p>`,
@@ -253,15 +253,22 @@ function resume(){
  previous=performance.now()
  frame=requestAnimationFrame(loop)
 }
-function finish(){
+function lockResult(){
+ for(const car of race.rivals)if(car.time)car.s+=(race.time-car.time)*car.v
+ resetInput()
+ ui()
  const last=best(),pb=!last||race.time<last
  if(pb)put(recordKey(),race.time)
  const leader=Math.min(race.time,...race.rivals.filter(r=>r.time>0).map(r=>r.time))
  const next=advanceLevel(progress(),race.rank,race.time,leader)
  put(progressKey(),JSON.stringify(next))
  put('last.'+course+'.'+model,race.time)
+ race.result={last,pb,leader,next}
+}
+function finish(){
+ const {last,pb,leader,next}=race.result
  state='result';ui()
- dialog(`<div class="tag">${pb?'NEW BEST!':'RACE RESULT'}</div>
+ dialog(`${race.rank===1?'<div class="victory"><small>COAST SPRINT　 /　 1ST</small><h2>VICTORY</h2><canvas id="champion" width="480" height="228"></canvas></div>':''}<div class="tag">${pb?'NEW BEST!':'RACE RESULT'}</div>
  <div class="place">${race.rank}<span style="font-size:.46em"> 位 / 5</span></div>
  <div class="time">${formatTime(race.time)}</div>
  <p>${tracks[course].name}　${machines[model]}　2周</p>
@@ -270,7 +277,9 @@ function finish(){
  <p>クラッシュ　${race.crashes} 回</p>
  <p>自己ベスト　<strong>${formatTime(pb?race.time:last)}</strong></p>
  <p>${race.rank===1?'優勝！ 次のコースにも挑戦しよう。':'優勝　'+race.rivals.filter(r=>r.time).sort((a,b)=>a.time-b.time)[0].name}</p>`,
- [['もう一度走る',begin],['次のコース',()=>{select(1);begin()}],['タイトルへ',menu]])
+ [['もう一度走る',begin],['次のコース',()=>{select(1);begin()}],['共有・QR',shareGame],['タイトルへ',menu]])
+ if(race.rank===1)vehicleView({model,paint:race.paint,yaw:126,roll:0,pitch:0,steer:0,s:0},240,180,108,$('champion').getContext('2d'))
+ $('panel').scrollTop=0
 }
 // Standard Gamepad mapping. Poll independently so pause and the grid work too.
 const padInput={turn:0,gas:0,brake:0}
@@ -333,6 +342,7 @@ function pollPad(){
   return
  }
  if(!edge||!document.hasFocus())return
+ if($('links').open){if(edge&2)$('links').close();return}
  const tap=i=>edge&(1<<i)
  if(state==='run'){if(tap(config[3]))pause();return}
  if(state==='menu'){
@@ -369,8 +379,8 @@ function loop(now){
  while(carry>=dt){
   carry-=dt
   if(race.done){
-   race.after=(race.after||0)+dt
-   if(race.after>1.1){finish();return}
+   race.coast(dt)
+   if(race.after>=5){drawRace(race,count);finish();return}
    continue
   }
   const prev=count
@@ -388,7 +398,7 @@ function loop(now){
   race.step(dt,dir||padInput.turn,held('ArrowDown')||held('KeyS')||padInput.brake,throttle||padInput.gas)
   if(crashes!==race.crashes)crashSound()
   else if(!bump&&race.bump)beep(85,.16)
-  if(race.done){beep(1040,.4);resetInput()}
+  if(race.done){beep(1040,.4);lockResult()}
  }
  drawRace(race,count);motor()
  frame=requestAnimationFrame(loop)
@@ -397,6 +407,26 @@ function toggleSound(){
  sound=!sound;put('sound',sound?'on':'off');updateSpeaker();startAudio();beep(680)
 }
 $('sound').onclick=toggleSound
+function shareGame(){
+ const track=tracks[course]
+ const url='https://noriyuki-machida.github.io/coast-sprint/technical/?track='+track.id+'&model='+model
+ $('selection').textContent=track.name+'　／　'+machines[model]
+ $('qr').src='qr/'+track.id+'-'+model+'.png'
+ $('gameUrl').href=$('gameUrl').textContent=url
+ $('notice').textContent=''
+ $('copyLink').onclick=async()=>{
+  try{await navigator.clipboard.writeText(url);$('notice').textContent='リンクをコピーしました'}
+  catch{window.prompt('このリンクをコピーしてください',url)}
+ }
+ $('sendLink').hidden=!navigator.share
+ $('sendLink').onclick=async()=>{
+  try{await navigator.share({title:'COAST SPRINT',url})}
+  catch(e){if(e.name!=='AbortError')$('notice').textContent='リンクをコピーして共有してください'}
+ }
+ $('links').showModal()
+}
+$('closeLink').onclick=()=>$('links').close()
+$('share').onclick=shareGame
 $('help').onclick=help
 $('start').onclick=begin
 $('pause').onclick=pause
@@ -425,7 +455,7 @@ for(const b of document.querySelectorAll('[data-key]')){
  b.oncontextmenu=e=>e.preventDefault()
 }
 addEventListener('keydown',e=>{
- if(e.ctrlKey||e.altKey||e.metaKey)return
+ if($('links').open||e.ctrlKey||e.altKey||e.metaKey)return
  if(state==='run'){
   if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Enter','Escape','KeyP'].includes(e.code))e.preventDefault()
   if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat){pause();return}
@@ -460,7 +490,7 @@ Promise.all(art).then(()=>{
  $('start').onclick=()=>location.reload()
 })
 function expandMap(){
- if(state!=='run'||count>3)return
+ if(state!=='run'||race.done||count>3)return
  pause()
  const d=Math.floor(mod(race.s,race.length))
  dialog('<div class="tag">'+tracks[race.course].name+'　／　'+sectionAt(race)+'</div>'+

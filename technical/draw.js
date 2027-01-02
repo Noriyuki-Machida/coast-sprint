@@ -341,7 +341,7 @@ function drawRace(r,count){
   add(d,()=>gate(project(d),false))
  }
  for(const rival of r.rivals){
-  const d=rival.s-r.s+(r.field && rival.time ? Math.max(0,r.time-rival.time)*rival.v : 0)
+  const d=rival.s-r.s+(r.field && !r.done && rival.time ? Math.max(0,r.time-rival.time)*rival.v : 0)
   add(d,()=>{
    const p=project(d,rival.x)
    if(p.depth<1)return
@@ -481,7 +481,7 @@ function drawHud(r,count){
    text(controls?'「加速」を長押し':'↑ / W でアクセル',W/2,H*mid+58*s,20*s,'#fff27a','center','900')
   }
  }else if(r.done){
-  text('FINISH!',W/2,H*.33,Math.min(H*.125,W*.178),'#ffe12e')
+  if((r.after||0)<1.6)text('FINISH!',W/2,H*.33,Math.min(H*.125,W*.178),'#ffe12e')
  }else if(!r.throttle&&r.v<.4){
   text(controls?'「加速」を長押し':'↑ / W でアクセル',W/2,H*mid,24*s,'#ffe931','center','900')
  }else if(r.messageTime>0 && r.message==='壁に激突'){
